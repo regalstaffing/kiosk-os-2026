@@ -36,10 +36,12 @@ The owner's rule from the start: **don't lose the current working version when m
 
 Built by `.github/workflows/build-live.yml`:
 
-| Built from | Release tag | File name for sticks | Who gets it |
-| --- | --- | --- | --- |
-| `usb-live` (on every push that touches the system) | `live-latest` | `kiosk-os-live.img.xz` | Every normal stick, automatically |
-| Any other branch (run the workflow by hand) | `live-test` | `kiosk-os-TEST-<branch>-<version>.img.xz` | Only sticks made from a test build |
+| Built from | Release tag | Title on the Releases page | File name for sticks | Who gets it |
+| --- | --- | --- | --- | --- |
+| `usb-live` (on every push that touches the system) | `live-latest` | "Run-from-stick kiosk image: USE THIS for office sticks", marked **Latest** | `kiosk-os-live.img.xz` | Every normal stick, automatically |
+| Any other branch (run the workflow by hand) | `live-test` | "TEST ONLY, not for office sticks: ...", marked **Pre-release** | `kiosk-os-TEST-<branch>-<version>.img.xz` | Only sticks made from a test build |
+
+The hard-drive installer (`installer-latest`) is titled "Hard-drive installer: ERASES the PC's drive". Kiosks update from the files by tag name, so titles and the Latest/Pre-release marks can change without affecting them. Clearer release titles 2026_11_29 -Aria (Via Claude)
 
 A test image has `/etc/kiosk/channel` set to `live-test`, so a test stick updates only from test builds and never jumps to the normal version. When testing is over, re-make the test stick from `live-latest`.
 
