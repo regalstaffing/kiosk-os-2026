@@ -29,6 +29,7 @@ jobs:
         run: |
           gh release delete installer-latest --yes --cleanup-tag || true
           gh release create installer-latest kiosk-os-installer.iso \
-            --title "Kiosk OS USB installer (latest)" \
+            --title "Hard-drive installer: ERASES the PC's drive (not for run-from-stick kiosks)" \
+            --latest=false \
             --notes "Built from ${GITHUB_SHA}. Write to a USB stick with Rufus or balenaEtcher. Installing ERASES the computer's disk." \
             --target "${GITHUB_SHA}"

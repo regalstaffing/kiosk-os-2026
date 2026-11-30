@@ -62,9 +62,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           IMG=kiosk-os-live.img.xz
-          if [ "$GITHUB_REF" = refs/heads/usb-live ]; then TAG=live-latest; KIND=testing
+          # Titles say plainly which release to use; see "Releases and test builds" in README.md.
+          # The real one is the repo's "Latest" release; test builds are pre-releases and never "Latest".
+          if [ "$GITHUB_REF" = refs/heads/usb-live ]; then
+            TAG=live-latest; FLAGS="--latest"
+            TITLE="Run-from-stick kiosk image: USE THIS for office sticks ($(cat out/version))"
           else
-            TAG=live-test; KIND="TEST BUILD of ${GITHUB_REF_NAME}, not sent to kiosks"
+            TAG=live-test; FLAGS="--prerelease --latest=false"
+            TITLE="TEST ONLY, not for office sticks: run-from-stick test build of ${GITHUB_REF_NAME} ($(cat out/version))"
             # Test sticks get their own file name so they can't be mixed up with the real one.
             # Only the stick image is renamed: kiosks update from the other files by name.
             IMG="kiosk-os-TEST-$(echo "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9.\n-' '-')-$(cat out/version).img.xz"
@@ -74,8 +79,8 @@ jobs:
             (cd out && sha256sum "$IMG") | sudo tee "out/$IMG.sha256" >/dev/null
           fi
           gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
-          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease \
-            --title "Kiosk OS run-from-stick image ($KIND) $(cat out/version)" \
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" $FLAGS \
+            --title "$TITLE" \
             --notes "Write $IMG to a USB stick (8 GB or larger) with balenaEtcher or Rufus, then boot the PC from the stick. Nothing is written to the PC's own drive. The other files are used by kiosks to update themselves. Built from ${GITHUB_SHA}." \
             --target "${GITHUB_SHA}" \
             "out/$IMG" "out/$IMG.sha256" \
