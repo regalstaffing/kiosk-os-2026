@@ -57,7 +57,7 @@ Tests: `python3 tests/kiosk_devices_restore_test.py` (device settings restore) a
 
 ## Layout
 
-This branch is `main` (hard drive). Some paths below exist only on `usb-live`: `live/`, `tests/`, `system/live/`, and in `agent/` the files `kiosk-live`, `kiosk-checkin`, `kiosk-hwid` and `kiosk_devices.py`.
+This branch is `main` (hard drive). Some paths below exist only on `usb-live`: `live/`, `tests/`, `system/live/`, and in `agent/` the files `kiosk-live`, `kiosk-checkin` and `kiosk-hwid`. `kiosk_devices.py` is on both, but only the stick version has `restore` (on a hard drive the settings are simply kept in `/etc`).
 
 | Path | What it is |
 | --- | --- |
