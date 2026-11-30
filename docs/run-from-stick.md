@@ -4,11 +4,38 @@ The whole kiosk runs from a USB stick. The PC's own drive is never used: its
 drivers are not even loaded, so Windows (or the hard-drive kiosk) stays exactly
 as it was. Every restart starts a fresh, clean system.
 
+## PC requirements
+
+| | Minimum | Recommended |
+| --- | --- | --- |
+| USB stick | 4 GB | 8 GB, USB 3 |
+| RAM | 2 GB (estimate) | 4 GB (estimate) |
+| CPU | Any 64-bit dual core, about 2010 or newer (estimate) | Intel Core i3 4th gen (2013) or newer, or AMD equivalent (estimate) |
+| Start-up | UEFI (Secure Boot is fine) or legacy BIOS | Either |
+
+- **Stick (measured):** the image is 3.6 GB, so a true 4 GB stick works, but some
+  "4 GB" sticks are a bit smaller: use 8 GB. The stick keeps **two** system copies
+  (about 0.85 GB each): the one in use and the last one that worked, for automatic
+  roll-back. While an update downloads, a third copy needs room too. The image does
+  not grow to fill a bigger stick, so more than 8 GB gives nothing extra.
+- **RAM (estimate):** Debian + Chromium use about 1 to 1.5 GB. Everything the kiosk
+  writes (including the browser profile) is kept in memory until restart, so it
+  needs headroom. Looping videos and heavy sites push use toward 3 GB. The automated
+  boot test uses 3 GB.
+- **CPU (estimate):** 32-bit PCs can't run it. Sites run fine on old dual cores;
+  looping video is the heavy part. Chips from about 2013 on play HD video in hardware,
+  older ones may stutter.
+- **USB 3:** the system is read from the stick while it runs (it isn't copied into
+  memory), so a USB 3 port and stick make start-up and pages faster. USB 2 works.
+
+The RAM and CPU figures are estimates from what the system runs, not yet tested on
+real low-end PCs. Minimum PC requirements 2026_11_30 -Aria (Via Claude)
+
 ## Make a stick
 
 1. Download `kiosk-os-live.img.xz` from the
    [live-latest release](https://github.com/regalstaffing/kiosk-os-2026/releases/tag/live-latest).
-2. Write it to a USB stick (8 GB or larger; everything on the stick is erased)
+2. Write it to a USB stick (8 GB or larger, see [PC requirements](#pc-requirements); everything on the stick is erased)
    with [balenaEtcher](https://etcher.balena.io/) (it reads the .xz file directly) or Rufus.
 
 ## Start a PC from the stick
