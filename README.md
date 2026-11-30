@@ -96,6 +96,7 @@ This branch is `main` (hard drive). Some paths below exist only on `usb-live`: `
 | `docs/run-from-stick.md` | Making a stick, what's saved on it, updates, device settings, the Kiosk Manager (on `usb-live`) |
 | `docs/install.md` | Hard-drive install and the admin console |
 | `docs/managing-groups.md` | Group files in `groups/` |
+| `docs/sessions-and-privacy.md` | How sessions are wiped, and why the browser isn't in incognito mode |
 | `docs/escape-checklist.md` | Things to try that must all fail on a locked kiosk |
 | `docs/phase0-*.md` | History: the first hand-built test kiosk |
 
