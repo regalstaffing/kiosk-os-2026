@@ -19,6 +19,7 @@ There are two editions, on two branches:
 | Settings come from | The [Kiosk Manager](https://kiosks.regalstaffing.com) (repo [kiosk-manager-repo-2026Aria](https://github.com/regalstaffing/kiosk-manager-repo-2026Aria)); falls back to `groups/*.toml` | `groups/*.toml` in this repo |
 | Updates | Daily check; new system image to a spare slot on the stick, used at next restart, automatic roll-back | `git pull` + `scripts/setup.sh` at start-up |
 | Device settings (sound, mic, camera, brightness) | Yes, kept on the stick | Not yet ([PR #1](https://github.com/regalstaffing/kiosk-os-2026/pull/1)) |
+| PC needed | 64-bit PC, 2 GB RAM minimum (4 GB recommended), 8 GB USB stick ([details](https://github.com/regalstaffing/kiosk-os-2026/blob/usb-live/docs/run-from-stick.md#pc-requirements)) | 64-bit PC |
 | Guide | [docs/run-from-stick.md](https://github.com/regalstaffing/kiosk-os-2026/blob/usb-live/docs/run-from-stick.md) (on `usb-live`) | [docs/install.md](docs/install.md) |
 
 The owner's rule from the start: **don't lose the current working version when moving to a new one.** That is why `main` is kept as it is, the stick keeps the previous version in a second slot, and test builds never reach office kiosks.
@@ -92,7 +93,7 @@ Tests: `python3 tests/kiosk_devices_restore_test.py` (device settings restore) a
 
 | File | What it covers |
 | --- | --- |
-| `docs/run-from-stick.md` | Making a stick, what's saved on it, updates, device settings, the Kiosk Manager (on `usb-live`) |
+| `docs/run-from-stick.md` | PC requirements, making a stick, what's saved on it, updates, device settings, the Kiosk Manager (on `usb-live`) |
 | `docs/install.md` | Hard-drive install and the admin console |
 | `docs/managing-groups.md` | Group files in `groups/` |
 | `docs/escape-checklist.md` | Things to try that must all fail on a locked kiosk |
