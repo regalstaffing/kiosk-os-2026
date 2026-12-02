@@ -53,7 +53,10 @@ SHIM=$(find "$WORK/efi-pkgs" -name 'shimx64.efi.signed' | head -1)
 GRUBEFI=$(find "$WORK/efi-pkgs" -name 'grubx64.efi.signed' | head -1)
 MM=$(find "$WORK/efi-pkgs" -name 'mmx64.efi.signed' | head -1 || true)
 
-# 4. Disk image: [1] KIOSKEFI (FAT, boot loaders + boot settings)  [2] KIOSKDATA (ext4, system slots + saved settings)
+# 4. Disk image: [1] KIOSKEFI (FAT, UEFI boot loader)  [2] KIOSKDATA (ext4: system slots, boot settings,
+#    BIOS boot files, saved settings). The FAT partition is written only here, never on a kiosk: a
+#    power cut while FAT is being written can wipe its first sector, and then the PC stops at
+#    "grub rescue>". ext4 has a journal, and the kiosk writes to it only when something changes.
 IMG=$WORK/kiosk-os-live.img
 truncate -s ${IMG_MB}M "$IMG"
 sfdisk "$IMG" <<EOT
@@ -69,18 +72,20 @@ mkdir -p "$WORK/esp" "$WORK/data"
 mount "${LOOP}p1" "$WORK/esp"
 mount "${LOOP}p2" "$WORK/data"
 
-mkdir -p "$WORK/data/live/A" "$WORK/data/kiosk-data"
+mkdir -p "$WORK/data/live/A" "$WORK/data/kiosk-data" "$WORK/data/boot/grub"
 cp "$SYS"/* "$WORK/data/live/A/"
 
-mkdir -p "$WORK/esp/EFI/BOOT" "$WORK/esp/EFI/debian" "$WORK/esp/boot/grub" "$WORK/esp/kiosk"
+mkdir -p "$WORK/esp/EFI/BOOT" "$WORK/esp/EFI/debian" "$WORK/esp/boot/grub"
 cp "$SHIM" "$WORK/esp/EFI/BOOT/BOOTX64.EFI"
 cp "$GRUBEFI" "$WORK/esp/EFI/BOOT/grubx64.efi"
 [ -n "$MM" ] && cp "$MM" "$WORK/esp/EFI/BOOT/mmx64.efi"
 for d in EFI/BOOT EFI/debian boot/grub; do cp "$REPO/live/grub.cfg" "$WORK/esp/$d/grub.cfg"; done
-grub-editenv "$WORK/esp/kiosk/grubenv" create
-grub-editenv "$WORK/esp/kiosk/grubenv" set default_slot=A
-# BIOS boot loader (older PCs)
-grub-install --target=i386-pc --boot-directory="$WORK/esp/boot" --modules="part_msdos fat ext2 search loadenv" "$LOOP"
+# Which slot starts (kiosk-live changes it after an update)
+grub-editenv "$WORK/data/boot/grubenv" create
+grub-editenv "$WORK/data/boot/grubenv" set default_slot=A
+# BIOS boot loader (older PCs): its files and menu are on the data partition, not on FAT
+cp "$REPO/live/grub.cfg" "$WORK/data/boot/grub/grub.cfg"
+grub-install --target=i386-pc --boot-directory="$WORK/data/boot" --modules="part_msdos ext2 search search_label loadenv" "$LOOP"
 
 sync
 umount "$WORK/esp" "$WORK/data"

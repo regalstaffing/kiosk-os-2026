@@ -38,8 +38,41 @@ jobs:
             mtype -i test.img@@1M ::/$d/grub.cfg | sed 's/panic=10/panic=10 kiosk.serial_debug/' > grub-test.cfg
             mcopy -o -i test.img@@1M grub-test.cfg ::/$d/grub.cfg
           done
+          # BIOS menu: on the data partition (ext4, partition 2 at sector 514048)
+          DATA="test.img?offset=$((514048*512))"
+          debugfs -w -R "rm /boot/grub/grub.cfg" "$DATA"
+          debugfs -w -R "write grub-test.cfg /boot/grub/grub.cfg" "$DATA"
+          debugfs -R "cat /boot/grub/grub.cfg" "$DATA" | grep -q kiosk.serial_debug
           sudo chmod 666 /dev/kvm 2>/dev/null || true
           for mode in bios uefi; do cp test.img $mode.img; bash live/test-boot.sh $mode.img $mode shots; done
+      - name: Power-cut checks
+        # A power cut while the boot partition (FAT) is written can wipe its first sector:
+        # GRUB then stops at "grub rescue>" and the stick has to be re-made.
+        run: |
+          # 1. Two starts, a restart and a shutdown must not have written one byte to the boot partition
+          FAIL=0
+          for mode in bios uefi; do
+            if cmp -s <(head -c 263192576 test.img | tail -c +1048577) <(head -c 263192576 $mode.img | tail -c +1048577); then
+              echo "BOOT PARTITION UNTOUCHED ($mode): passed"
+            else
+              echo "BOOT PARTITION UNTOUCHED ($mode): FAILED, the kiosk wrote to it"; FAIL=1
+            fi
+          done
+          # 2. A stick whose boot partition was wiped still starts on a BIOS PC
+          cp test.img fatwiped.img
+          dd if=/dev/zero of=fatwiped.img bs=512 seek=2048 count=1 conv=notrunc status=none
+          qemu-system-x86_64 $( [ -e /dev/kvm ] && echo -enable-kvm -cpu host ) -m 3072 -smp 2 \
+              -drive file=fatwiped.img,format=raw,if=none,id=stick \
+              -device qemu-xhci -device usb-storage,drive=stick,bootindex=0 \
+              -nic user,model=e1000 -vga std -display none -serial file:serial-fatwiped.txt &
+          for i in $(seq 240); do grep -q "=== END" serial-fatwiped.txt 2>/dev/null && break; sleep 1; done
+          kill %1 2>/dev/null || true
+          if grep -q "=== END" serial-fatwiped.txt; then
+            echo "BIOS START WITH WIPED BOOT PARTITION: passed"
+          else
+            echo "BIOS START WITH WIPED BOOT PARTITION: FAILED"; FAIL=1
+          fi
+          exit $FAIL
           ls -la shots
           for m in bios uefi; do echo "######## $m serial"; cat serial-$m.txt | tail -300; cp serial-$m.txt shots/ || true; done
       - name: Save screenshots to the ci-screens branch
