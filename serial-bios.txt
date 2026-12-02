@@ -1,0 +1,87 @@
+=== FAILED UNITS
+  UNIT LOAD ACTIVE SUB DESCRIPTION
+
+0 loaded units listed.
+=== JOURNAL (warnings)
+Dec 02 17:56:17 kiosk kernel: Speculative Return Stack Overflow: IBPB-extending microcode not applied!
+Dec 02 17:56:17 kiosk kernel: Speculative Return Stack Overflow: WARNING: See https://kernel.org/doc/html/latest/admin-guide/hw-vuln/srso.html for mitigation options.
+Dec 02 17:56:17 kiosk kernel: amd_pstate: The CPPC feature is supported but currently disabled by the BIOS.
+                              Please enable it if your BIOS has the CPPC option.
+Dec 02 17:56:17 kiosk kernel: amd_pstate: the _CPC object is not present in SBIOS or ACPI disabled
+Dec 02 17:56:17 kiosk systemd-udevd[467]: /usr/lib/udev/rules.d/90-alsa-restore.rules:18 GOTO="alsa_restore_std" has no matching label, ignoring.
+Dec 02 17:56:17 kiosk systemd-udevd[467]: /usr/lib/udev/rules.d/90-alsa-restore.rules:18 The line has no effect any more, dropping.
+Dec 02 17:56:17 kiosk systemd-udevd[467]: /usr/lib/udev/rules.d/90-alsa-restore.rules:22 GOTO="alsa_restore_std" has no matching label, ignoring.
+Dec 02 17:56:17 kiosk systemd-udevd[467]: /usr/lib/udev/rules.d/90-alsa-restore.rules:22 The line has no effect any more, dropping.
+=== LOGIND
+Dec 02 17:56:18 kiosk systemd[1]: Starting kiosk-live-boot.service - Kiosk (run from stick): load saved settings and block other USB sticks...
+Dec 02 17:56:22 kiosk kiosk-live[630]: kiosk-live: settings saved to the stick
+Dec 02 17:56:22 kiosk kiosk-live[630]: kiosk-live: boot stick: /sys/devices/pci0000:00/0000:00:04.0/usb2/2-1
+Dec 02 17:56:22 kiosk systemd[1]: Finished kiosk-live-boot.service - Kiosk (run from stick): load saved settings and block other USB sticks.
+Dec 02 17:56:24 kiosk systemd[1]: Starting dbus.service - D-Bus System Message Bus...
+Dec 02 17:56:24 kiosk systemd[1]: Starting systemd-logind.service - User Login Management...
+Dec 02 17:56:24 kiosk systemd[1]: Started dbus.service - D-Bus System Message Bus.
+Dec 02 17:56:24 kiosk systemd-logind[942]: New seat seat0.
+Dec 02 17:56:24 kiosk systemd-logind[942]: Watching system buttons on /dev/input/event1 (Power Button)
+Dec 02 17:56:24 kiosk systemd-logind[942]: Watching system buttons on /dev/input/event0 (AT Translated Set 2 keyboard)
+Dec 02 17:56:24 kiosk systemd[1]: Started systemd-logind.service - User Login Management.
+Dec 02 17:56:24 kiosk dbus-daemon[935]: [system] Activating via systemd: service name='org.freedesktop.hostname1' unit='dbus-org.freedesktop.hostname1.service' requested by ':1.5' (uid=0 pid=951 comm="/usr/sbin/NetworkManager --no-daemon")
+Dec 02 17:56:24 kiosk dbus-daemon[935]: [system] Successfully activated service 'org.freedesktop.hostname1'
+Dec 02 17:56:24 kiosk dbus-daemon[935]: [system] Activating via systemd: service name='org.freedesktop.nm_dispatcher' unit='dbus-org.freedesktop.nm-dispatcher.service' requested by ':1.5' (uid=0 pid=951 comm="/usr/sbin/NetworkManager --no-daemon")
+Dec 02 17:56:24 kiosk dbus-daemon[935]: [system] Successfully activated service 'org.freedesktop.nm_dispatcher'
+Dec 02 17:56:24 kiosk systemd[1]: Starting kiosk-setpw.service - Kiosk (run from stick): set the admin password on first start...
+Dec 02 17:56:24 kiosk (cage)[993]: pam_unix(login:session): session opened for user root(uid=0) by root(uid=0)
+Dec 02 17:56:25 kiosk systemd-logind[942]: New session 1 of user root.
+Dec 02 17:56:25 kiosk systemd-logind[942]: New session 2 of user root.
+Dec 02 17:57:09 kiosk cage[1043]: kiosk-live: settings saved to the stick
+Dec 02 17:57:09 kiosk systemd-logind[942]: Session 1 logged out. Waiting for processes to exit.
+Dec 02 17:57:09 kiosk systemd[1]: kiosk-setpw.service: Deactivated successfully.
+Dec 02 17:57:09 kiosk systemd[1]: Finished kiosk-setpw.service - Kiosk (run from stick): set the admin password on first start.
+Dec 02 17:57:09 kiosk systemd[1]: Started kiosk.service - Kiosk browser (cage + Chromium).
+Dec 02 17:57:09 kiosk systemd-logind[942]: Removed session 1.
+=== HWID
+PC: QEMU Ubuntu 26.04 PC (i440FX + PIIX, 1996)
+PC ID: mac:52:54:00:12:34:56  (from network card address)
+Network card ens3: 52:54:00:12:34:56 (wired)
+=== END
+=== FAILED UNITS
+  UNIT LOAD ACTIVE SUB DESCRIPTION
+
+0 loaded units listed.
+=== JOURNAL (warnings)
+Dec 02 17:58:49 kiosk kernel: Speculative Return Stack Overflow: IBPB-extending microcode not applied!
+Dec 02 17:58:49 kiosk kernel: Speculative Return Stack Overflow: WARNING: See https://kernel.org/doc/html/latest/admin-guide/hw-vuln/srso.html for mitigation options.
+Dec 02 17:58:49 kiosk kernel: amd_pstate: The CPPC feature is supported but currently disabled by the BIOS.
+                              Please enable it if your BIOS has the CPPC option.
+Dec 02 17:58:49 kiosk kernel: amd_pstate: the _CPC object is not present in SBIOS or ACPI disabled
+Dec 02 17:58:49 kiosk systemd-udevd[458]: /usr/lib/udev/rules.d/90-alsa-restore.rules:18 GOTO="alsa_restore_std" has no matching label, ignoring.
+Dec 02 17:58:49 kiosk systemd-udevd[458]: /usr/lib/udev/rules.d/90-alsa-restore.rules:18 The line has no effect any more, dropping.
+Dec 02 17:58:49 kiosk systemd-udevd[458]: /usr/lib/udev/rules.d/90-alsa-restore.rules:22 GOTO="alsa_restore_std" has no matching label, ignoring.
+Dec 02 17:58:49 kiosk systemd-udevd[458]: /usr/lib/udev/rules.d/90-alsa-restore.rules:22 The line has no effect any more, dropping.
+=== LOGIND
+Dec 02 17:58:50 kiosk systemd[1]: Starting kiosk-live-boot.service - Kiosk (run from stick): load saved settings and block other USB sticks...
+Dec 02 17:58:50 kiosk usermod[650]: change user 'root' password
+Dec 02 17:58:50 kiosk kiosk-live[620]: kiosk-live: boot stick: /sys/devices/pci0000:00/0000:00:04.0/usb2/2-1
+Dec 02 17:58:50 kiosk systemd[1]: Finished kiosk-live-boot.service - Kiosk (run from stick): load saved settings and block other USB sticks.
+Dec 02 17:58:51 kiosk systemd[1]: Starting dbus.service - D-Bus System Message Bus...
+Dec 02 17:58:51 kiosk systemd[1]: Starting systemd-logind.service - User Login Management...
+Dec 02 17:58:51 kiosk systemd[1]: Started dbus.service - D-Bus System Message Bus.
+Dec 02 17:58:52 kiosk systemd-logind[906]: New seat seat0.
+Dec 02 17:58:52 kiosk systemd-logind[906]: Watching system buttons on /dev/input/event1 (Power Button)
+Dec 02 17:58:52 kiosk systemd-logind[906]: Watching system buttons on /dev/input/event0 (AT Translated Set 2 keyboard)
+Dec 02 17:58:52 kiosk systemd[1]: Started systemd-logind.service - User Login Management.
+Dec 02 17:58:52 kiosk dbus-daemon[899]: [system] Activating via systemd: service name='org.freedesktop.hostname1' unit='dbus-org.freedesktop.hostname1.service' requested by ':1.5' (uid=0 pid=911 comm="/usr/sbin/NetworkManager --no-daemon")
+Dec 02 17:58:52 kiosk dbus-daemon[899]: [system] Successfully activated service 'org.freedesktop.hostname1'
+Dec 02 17:58:52 kiosk dbus-daemon[899]: [system] Activating via systemd: service name='org.freedesktop.nm_dispatcher' unit='dbus-org.freedesktop.nm-dispatcher.service' requested by ':1.5' (uid=0 pid=911 comm="/usr/sbin/NetworkManager --no-daemon")
+Dec 02 17:58:52 kiosk dbus-daemon[899]: [system] Successfully activated service 'org.freedesktop.nm_dispatcher'
+Dec 02 17:58:52 kiosk systemd[1]: kiosk-setpw.service - Kiosk (run from stick): set the admin password on first start skipped, unmet condition check ConditionPathExists=/run/kiosk-need-password
+Dec 02 17:58:52 kiosk systemd[1]: Started kiosk.service - Kiosk browser (cage + Chromium).
+Dec 02 17:58:52 kiosk (cage)[957]: pam_unix(login:session): session opened for user kiosk(uid=1000) by kiosk(uid=0)
+Dec 02 17:58:52 kiosk systemd-logind[906]: New session 1 of user kiosk.
+Dec 02 17:58:52 kiosk systemd-logind[906]: New session 2 of user kiosk.
+Dec 02 17:58:59 kiosk dbus-daemon[899]: [system] Activating via systemd: service name='org.freedesktop.UPower' unit='upower.service' requested by ':1.15' (uid=1000 pid=981 comm="/usr/lib/chromium/chromium --show-component-extens")
+Dec 02 17:58:59 kiosk dbus-daemon[899]: [system] Successfully activated service 'org.freedesktop.UPower'
+=== HWID
+PC: QEMU Ubuntu 26.04 PC (i440FX + PIIX, 1996)
+PC ID: mac:52:54:00:12:34:56  (from network card address)
+Network card ens3: 52:54:00:12:34:56 (wired)
+=== END
