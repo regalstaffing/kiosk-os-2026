@@ -67,7 +67,7 @@ Tests: `python3 tests/kiosk_devices_restore_test.py` (device settings restore) a
 | `policies/kiosk.json` | Base Chromium policy (the lockdown). Sites and home pages are added from the group's settings. |
 | `groups/` | One settings file per group. Fallback for stick kiosks, the source of truth for hard-drive kiosks. |
 | `scripts/setup.sh` | Installs everything above; used by the image build and the hard-drive installer |
-| `live/` | Builds the stick image (`build-live.sh`), its boot menu, and the QEMU boot test |
+| `live/` | Builds the stick image (`build-live.sh`), its boot menu, the QEMU boot test, and `repair-stick.sh` (fixes a stick stuck at `grub rescue>`) |
 | `installer/` | Preseed and boot menus for the hard-drive USB installer |
 | `tests/` | Automated tests |
 | `branding/` | Logo for the boot splash and background |

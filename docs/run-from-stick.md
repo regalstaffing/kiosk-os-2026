@@ -89,6 +89,29 @@ On the admin console, `kiosk update` fetches the newest version and restarts now
 A stick made from it updates only from `live-test`, never from `live-latest`.
 Re-make it from `kiosk-os-live.img.xz` when testing is over.
 
+## Power cuts
+
+Pulling the plug or a power cut is safe on sticks made from an image built on or
+after 2026-12-02: the kiosk never writes to the stick's boot partition (KIOSKEFI),
+and writes to the data partition (KIOSKDATA, which has a journal) only when a
+setting changes or an update downloads. Older PCs (legacy BIOS) start from the data
+partition alone, so even a damaged boot partition can't stop them.
+
+Sticks made before then wrote to the boot partition at every start. A power cut at
+the wrong moment could wipe its first sector, and the PC then stops at
+`error: unknown filesystem. Entering rescue mode... grub rescue>`. Once the fix is
+in `live-latest` these sticks write there only after an update, but **re-make them**
+to be fully protected. `kiosk check` in the Text console shows which kind a stick is.
+
+**A stick stuck at `grub rescue>`:** re-make it (the device ID and admin password are
+then new). To keep them, repair it on any Linux PC instead (a Linux live USB works):
+`sudo sh live/repair-stick.sh /dev/sdX`, where `lsblk -o NAME,SIZE,LABEL` shows the
+stick as sdX with KIOSKEFI and KIOSKDATA. It restores the boot partition's first
+sector from the spare copy FAT keeps and checks both partitions; if that isn't
+enough it says so, and the stick has to be re-made.
+
+Power cuts 2026_12_02 -Aria (Via Claude)
+
 ## USB sticks
 
 Only the stick the kiosk started from is allowed. Any other USB stick is blocked.

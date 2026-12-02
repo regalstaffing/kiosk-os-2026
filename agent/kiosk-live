@@ -16,7 +16,13 @@ set -u
 MEDIUM=/run/live/medium            # the stick's data partition (mounted read-only)
 DATA=$MEDIUM/kiosk-data            # saved settings
 BOOTUSB=/run/kiosk-boot-usb        # sysfs path of the boot stick
-EFI=/run/kiosk-efi                 # boot partition, mounted only while changing boot settings
+EFI=/run/kiosk-efi                 # boot partition (old sticks only, see below)
+# Which system slot starts (default_slot, try_slot) is kept in a GRUB environment file.
+# Sticks made since 2026-12 keep it on the data partition (ext4, journaled), so Linux never
+# writes to the boot partition. Older sticks keep it on the boot partition (FAT): writing there
+# is what made sticks unbootable after a power cut ("grub rescue>"), so on those sticks it is
+# only written when a slot really changes (after an update), never at every start.
+ENVFILE=$MEDIUM/boot/grubenv
 LOCK=/run/kiosk-live.lock
 # Updates come from live-latest; a test build (see build-live.sh) has "live-test" in /etc/kiosk/channel
 CHANNEL=$(cat /etc/kiosk/channel 2>/dev/null)
@@ -45,21 +51,52 @@ with_rw() {
     return $rc
 }
 
+# Old sticks: run a command with the boot partition mounted (ro or rw).
+# A read-write FAT mount writes the partition's first sector at mount and unmount.
 with_efi() {
+    mode=$1; shift
     mkdir -p "$EFI"
-    mount -t vfat LABEL=KIOSKEFI "$EFI" || { log "boot partition not found"; return 1; }
+    mount -t vfat -o "$mode" LABEL=KIOSKEFI "$EFI" || { log "boot partition not found"; return 1; }
     "$@"; rc=$?
     sync; umount "$EFI"
     return $rc
 }
 
-grubenv() { grub-editenv "$EFI/kiosk/grubenv" "$@"; }
+new_layout() { [ -f "$ENVFILE" ]; }
+
+# Show the boot settings (read only: never writes to the stick)
+env_list() {
+    if new_layout; then grub-editenv "$ENVFILE" list
+    else with_efi ro grub-editenv "$EFI/kiosk/grubenv" list
+    fi
+}
+
+# Write a full new copy, then swap it in: a power cut leaves the old or the new file, never half
+do_env_set() {
+    cp "$ENVFILE" "$ENVFILE.new" && grub-editenv "$ENVFILE.new" set "$@" && sync \
+        && mv "$ENVFILE.new" "$ENVFILE"
+}
+
+# Change boot settings, e.g. env_set try_slot=B
+env_set() {
+    if new_layout; then with_rw do_env_set "$@"
+    else with_efi rw grub-editenv "$EFI/kiosk/grubenv" set "$@"
+    fi
+}
 
 # --- saved settings ---
 
+# True if a setting differs from the copy on the stick
+needs_save() {
+    for f in $SAVED; do
+        [ -f "/etc/kiosk/$f" ] || continue
+        cmp -s "/etc/kiosk/$f" "$DATA/$f" || return 0
+    done
+    return 1
+}
+
 do_save() {
     mkdir -p "$DATA"
-    getent shadow root | cut -d: -f2 > /etc/kiosk/root.hash
     for f in $SAVED; do
         [ -f "/etc/kiosk/$f" ] || continue
         if ! cmp -s "/etc/kiosk/$f" "$DATA/$f"; then
@@ -72,6 +109,9 @@ do_save() {
 
 save() {
     is_live || return 0
+    getent shadow root | cut -d: -f2 > /etc/kiosk/root.hash
+    # Nothing changed: don't make the stick writable at all (every write is a risk at a power cut)
+    needs_save || return 0
     with_rw do_save && log "settings saved to the stick"
 }
 
@@ -129,12 +169,12 @@ block_other_sticks() {
 
 # --- updates ---
 
+# Called at every start: reads only, and writes just after a new version started for the first time
 mark_good() {
     slot=$(running_slot); [ -n "$slot" ] || return 0
-    with_efi sh -c "
-        cur=\$(grub-editenv '$EFI/kiosk/grubenv' list | sed -n 's/^default_slot=//p')
-        [ \"\$cur\" = '$slot' ] || { grub-editenv '$EFI/kiosk/grubenv' set default_slot='$slot'; echo 'kiosk-live: version in slot $slot started fine, now the default'; }
-    "
+    cur=$(env_list | sed -n 's/^default_slot=//p')
+    [ "$cur" = "$slot" ] && return 0
+    env_set default_slot="$slot" && log "version in slot $slot started fine, now the default"
 }
 
 do_download() {
@@ -159,7 +199,7 @@ update() {
         log "downloading version $new to slot $other"
         with_rw do_download "$other" || return 1
     fi
-    with_efi grubenv set try_slot="$other" || return 1
+    env_set try_slot="$other" || return 1
     log "version $new will start next time; if it fails, the current version comes back"
     [ "$now" = --now ] && systemctl reboot
     return 0
@@ -168,7 +208,10 @@ update() {
 status() {
     echo "Running version: $(cat /etc/kiosk/version 2>/dev/null)  (slot $(running_slot))"
     for s in A B; do echo "Slot $s: $(cat "$MEDIUM/live/$s/version" 2>/dev/null || echo empty)"; done
-    with_efi grubenv list 2>/dev/null
+    env_list 2>/dev/null
+    if new_layout; then echo "Boot settings: on the data partition (boot partition is never written)"
+    else echo "Boot settings: on the boot partition (stick made before 2026-12; re-make it to protect it from power cuts)"
+    fi
     echo "Stick ID: $(cat /etc/kiosk/device-id 2>/dev/null)"
 }
 
