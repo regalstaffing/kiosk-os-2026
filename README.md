@@ -31,7 +31,7 @@ The owner's rule from the start: **don't lose the current working version when m
 3. `kiosk-checkin` checks in with the Kiosk Manager once per start-up, gets the group's settings and the admin password hash, and `kiosk-config` turns them into Chromium's policy (`/etc/chromium/policies/managed/kiosk.json`). If the manager can't be reached it keeps the last settings and retries every 5 minutes.
 4. `kiosk.service` runs cage + Chromium (`agent/kiosk-browser`) as the `kiosk` user, with a fresh in-memory profile every session.
 5. `kiosk-sessiond` serves the End session page and the looping video player on `http://127.0.0.1:8099`, wipes idle sessions, and opens the admin menu on **Ctrl+Alt+Shift+A** (`agent/kiosk-admin-ui`).
-6. `kiosk-live update` (timer: 10 minutes after boot, then daily) downloads a newer image from the release.
+6. `kiosk-live update` (timer: 3 minutes after boot, then every 2 hours) downloads a newer image from the release; it starts at the next restart. A download cut off by a restart carries on where it stopped.
 
 ## Releases and test builds
 
@@ -53,7 +53,7 @@ A test image has `/etc/kiosk/channel` set to `live-test`, so a test stick update
 1. Branch off `usb-live` (stick) or `main` (hard drive). Never push untested work to `usb-live`: it goes to every office kiosk.
 2. Build a test image: `gh workflow run build-live.yml --ref <branch>`. It's published as `live-test`.
 3. Test on a real PC with a test stick. On a stick that already runs a test build, `kiosk update` in the Text console fetches the newest test build and restarts.
-4. With the owner's OK, merge into `usb-live`. Office sticks pick it up within a day and switch at their next restart.
+4. With the owner's OK, merge into `usb-live`. Office sticks download it within a few hours of being on and switch at their next restart.
 5. If the change matters to the hard-drive edition too (for example anything in `agent/kiosk-sessiond`), bring it to `main` as well.
 
 Tests: `python3 tests/kiosk_devices_restore_test.py` (device settings restore) and `live/test-boot.sh` (boots the image in QEMU; the workflow runs it and saves screenshots).

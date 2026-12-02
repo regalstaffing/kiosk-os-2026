@@ -9,7 +9,8 @@
 #                              sound/camera/brightness choices)
 #   kiosk-live usb-guard PATH  udev: allow a USB storage interface only if it is the boot stick
 #   kiosk-live update [--now]  download a newer system image to the stick for the next start
-#                              (--now: then restart)
+#                              (--now: then restart). Runs 3 minutes after start-up, then every
+#                              2 hours; a part-finished download carries on where it stopped
 #   kiosk-live status          show versions and slots
 set -u
 
@@ -18,6 +19,7 @@ DATA=$MEDIUM/kiosk-data            # saved settings
 BOOTUSB=/run/kiosk-boot-usb        # sysfs path of the boot stick
 EFI=/run/kiosk-efi                 # boot partition, mounted only while changing boot settings
 LOCK=/run/kiosk-live.lock
+READY=/run/kiosk-update-ready      # version downloaded and set to start at the next restart
 # Updates come from live-latest; a test build (see build-live.sh) has "live-test" in /etc/kiosk/channel
 CHANNEL=$(cat /etc/kiosk/channel 2>/dev/null)
 case "$CHANNEL" in live-latest|live-test) ;; *) CHANNEL=live-latest;; esac
@@ -137,11 +139,28 @@ mark_good() {
     "
 }
 
+file_ok() { [ -n "$2" ] && [ -f "$1" ] && [ "$(sha256sum < "$1" | cut -d' ' -f1)" = "$2" ]; }
+
+# Download into slot.new. A part-finished download of the same version is kept and carried on,
+# so a kiosk switched off during the download (about 0.85 GB) doesn't start over every time.
 do_download() {
-    other=$1 dir=$MEDIUM/live/$1
-    rm -rf "$dir.new"; mkdir -p "$dir.new"
-    for f in SHA256SUMS version vmlinuz initrd.img filesystem.squashfs; do
-        curl -fsSL --retry 3 --max-time 3600 -o "$dir.new/$f" "$RELEASE/$f" || { log "download of $f failed"; rm -rf "$dir.new"; return 1; }
+    other=$1 new=$2 dir=$MEDIUM/live/$1
+    [ "$(cat "$dir.new/version" 2>/dev/null)" = "$new" ] || { rm -rf "$dir.new"; mkdir -p "$dir.new"; }
+    for f in SHA256SUMS version; do
+        curl -fsSL --retry 3 --max-time 120 -o "$dir.new/$f" "$RELEASE/$f" || { log "download of $f failed"; return 1; }
+    done
+    [ "$(cat "$dir.new/version")" = "$new" ] || { log "the release changed while downloading; trying again later"; rm -rf "$dir.new"; return 1; }
+    for f in vmlinuz initrd.img filesystem.squashfs; do
+        want=$(sed -n "s|^\([0-9a-f]\{64\}\)  $f\$|\1|p" "$dir.new/SHA256SUMS")
+        file_ok "$dir.new/$f" "$want" && continue
+        if [ -s "$dir.new/$f" ]; then
+            log "carrying on with $f ($(du -m "$dir.new/$f" | cut -f1) MB already on the stick)"
+            curl -fsSL --retry 3 --max-time 3600 -C - -o "$dir.new/$f" "$RELEASE/$f" && file_ok "$dir.new/$f" "$want" && continue
+            # The part on the stick was bad (e.g. cut off by a power cut): start this file again
+            log "could not carry on with $f, downloading it again"
+            rm -f "$dir.new/$f"
+        fi
+        curl -fsSL --retry 3 --max-time 3600 -o "$dir.new/$f" "$RELEASE/$f" || { log "download of $f failed; carries on at the next check"; return 1; }
     done
     (cd "$dir.new" && sha256sum -c --quiet SHA256SUMS) || { log "download is damaged, discarded"; rm -rf "$dir.new"; return 1; }
     rm -rf "$dir"; mv "$dir.new" "$dir"
@@ -153,14 +172,17 @@ update() {
     cur=$(cat /etc/kiosk/version 2>/dev/null)
     new=$(curl -fsSL --max-time 30 "$RELEASE/version") || { log "could not check for updates"; return 0; }
     if [ "$new" = "$cur" ]; then log "up to date ($cur)"; return 0; fi
+    # Already downloaded and set to start since this start-up: nothing to write again
+    if [ "$(cat "$READY" 2>/dev/null)" = "$new" ] && [ "$now" != --now ]; then log "version $new is ready and starts at the next restart"; return 0; fi
     other=$(other_slot)
     if [ "$(cat "$MEDIUM/live/$other/version" 2>/dev/null)" != "$new" ]; then
         # Never overwrite the slot the default (known good) version is in
         log "downloading version $new to slot $other"
-        with_rw do_download "$other" || return 1
+        with_rw do_download "$other" "$new" || return 1
     fi
     with_efi grubenv set try_slot="$other" || return 1
     log "version $new will start next time; if it fails, the current version comes back"
+    echo "$new" > "$READY"
     [ "$now" = --now ] && systemctl reboot
     return 0
 }
@@ -170,6 +192,9 @@ status() {
     for s in A B; do echo "Slot $s: $(cat "$MEDIUM/live/$s/version" 2>/dev/null || echo empty)"; done
     with_efi grubenv list 2>/dev/null
     echo "Stick ID: $(cat /etc/kiosk/device-id 2>/dev/null)"
+    [ -s "$READY" ] && echo "Downloaded and starts at the next restart: $(cat "$READY")"
+    for s in A B; do [ -d "$MEDIUM/live/$s.new" ] && echo "Part-finished download for slot $s: $(cat "$MEDIUM/live/$s.new/version" 2>/dev/null), $(du -sm "$MEDIUM/live/$s.new" | cut -f1) MB"; done
+    return 0
 }
 
 case "${1:-}" in

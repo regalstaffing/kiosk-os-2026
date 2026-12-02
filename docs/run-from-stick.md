@@ -77,10 +77,18 @@ Manager with *Add looping video*. Looper websites can't go full screen on the ki
 
 ## Updates
 
-GitHub builds a new image when the software changes. Each kiosk checks daily,
-downloads the new version to a spare slot on the stick, and starts it at the next
-restart. If the new version fails to start, the next restart brings back the
-previous one. The boot menu also has "Kiosk (previous version)".
+GitHub builds a new image when the software changes. Each kiosk checks 3 minutes
+after it starts and then every 2 hours, downloads the new version (about 0.85 GB) to a
+spare slot on the stick, and starts it at the **next** restart. So a kiosk needs to be
+on, with a network, long enough to finish the download (usually 5 to 30 minutes), and
+then be restarted once more. If the kiosk is switched off during the download, the
+download carries on where it stopped next time. If the new version fails to start,
+the next restart brings back the previous one. The boot menu also has "Kiosk
+(previous version)".
+
+Each check-in tells the Kiosk Manager which version is in each slot, so the manager
+can show "downloaded, starts at the next restart" for a kiosk that still runs an old
+version. Updates check 2026_12_02 -Aria (Via Claude)
 On the admin console, `kiosk update` fetches the newest version and restarts now;
 `kiosk check` shows the versions on the stick.
 

@@ -11,7 +11,8 @@ Kiosks check in only at start-up, to keep the manager's database use low. Change
 made in the manager reach a kiosk when it restarts, or when someone presses
 "Check for settings now" in the admin menu.
 
-The kiosk sends who it is (PC ID, model, software and browser versions) and gets
+The kiosk sends who it is (PC ID, model, software and browser versions, and on a
+stick the version in each system slot) and gets
 back its group's settings. Once a kiosk has had settings from the manager, it
 keeps using them, the last ones received, whenever the manager can't be reached.
 Kiosks that have never reached the manager keep following their group file on
@@ -100,6 +101,21 @@ def chromium_version():
         return ""
 
 
+def stick():
+    """Run-from-stick only: which system slot is running and the version in each slot, so the
+    manager can tell "update downloaded, starts at the next restart" from "update never arrived"
+    or "the new version was tried but the previous one came back"."""
+    live = "/run/live/medium/live"
+    if not os.path.isdir(live):
+        return None
+    m = re.search(r"live-media-path=/live/([AB])\b", read("/proc/cmdline"))
+    out = {"slot": m.group(1) if m else ""}
+    for s in ("A", "B"):
+        out[s] = read(os.path.join(live, s, "version"))[:40]
+    out["ready"] = read("/run/kiosk-update-ready")[:40]   # downloaded since this start-up
+    return out
+
+
 def hardware():
     try:
         r = subprocess.run(["kiosk-hwid", "--json"], capture_output=True, text=True, timeout=20)
@@ -159,6 +175,7 @@ def check_in():
         "chromium": chromium_version(),
         "stick_id": read(os.path.join(ETC, "device-id")),
         "password_changed": int(pw_changed) if pw_changed.isdigit() else None,
+        "stick": stick(),
     }
     url = manager_url()
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
