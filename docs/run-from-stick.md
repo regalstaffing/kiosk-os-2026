@@ -77,14 +77,21 @@ Manager with *Add looping video*. Looper websites can't go full screen on the ki
 
 ## Updates
 
-GitHub builds a new image when the software changes. Each kiosk checks 3 minutes
+GitHub builds a new image when the software changes, and also when Debian has a newer
+Chromium or kernel (security fixes): the build watcher checks every 3 hours. Every image
+includes Debian's security updates as of its build. Each kiosk checks 3 minutes
 after it starts and then every 2 hours, downloads the new version (about 0.85 GB) to a
 spare slot on the stick, and starts it at the **next** restart. So a kiosk needs to be
 on, with a network, long enough to finish the download (usually 5 to 30 minutes), and
 then be restarted once more. If the kiosk is switched off during the download, the
-download carries on where it stopped next time. If the new version fails to start,
-the next restart brings back the previous one. The boot menu also has "Kiosk
-(previous version)".
+download carries on where it stopped next time.
+
+A new version is on trial until the browser has run for a minute and the Kiosk Manager
+has answered a check-in; only then does it become the default. If it fails to start, or
+starts but the browser, the screen or the network doesn't work, the next restart brings
+back the previous one by itself (it is tried again later). While a version is on trial,
+no newer one is downloaded. The boot menu also has "Kiosk (previous version)".
+Smarter roll-back and build watcher 2026_12_07 -Aria (Via Claude)
 
 Each check-in tells the Kiosk Manager which version is in each slot, so the manager
 can show "downloaded, starts at the next restart" for a kiosk that still runs an old

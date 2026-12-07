@@ -1,0 +1,69 @@
+# Build watcher: every 3 hours, compares the Chromium and kernel in the "live-latest" release
+# (its packages.txt) with the newest ones Debian 13 offers, security updates included. When Debian
+# has newer ones, it starts the usual build of usb-live (build-live.yml), so kiosks get browser and
+# kernel fixes without waiting for a change to our own code.
+#
+# GitHub runs scheduled workflows only from the default branch, so this file must be on main to run
+# by itself. On a pull request it only reports what it would do. Added 2026_12_07 -Aria (Via Claude)
+name: Build watcher (Debian security updates)
+on:
+  schedule:
+    - cron: "23 */3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/watch-debian.yml"]
+permissions:
+  actions: write      # start build-live.yml
+  contents: read
+concurrency:
+  group: watch-debian
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Compare the last release with Debian, start a build if Debian is newer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+          # Packages whose security fixes start a rebuild
+          WATCH: chromium linux-image-amd64
+          # Only runs from the default branch start builds; pull requests just report
+          START: ${{ github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: |
+          set -eu
+          gh release download live-latest -R "$R" -p packages.txt -O built.txt 2>/dev/null || : > built.txt
+          # What Debian 13 offers today, from the same archives the build uses
+          docker run --rm -e WATCH="$WATCH" debian:trixie sh -c '
+            rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*
+            printf "%s\n" \
+              "deb http://deb.debian.org/debian trixie main" \
+              "deb http://deb.debian.org/debian trixie-updates main" \
+              "deb http://deb.debian.org/debian-security trixie-security main" > /etc/apt/sources.list
+            apt-get update -qq >/dev/null
+            for p in $WATCH; do echo "$p $(apt-cache policy "$p" | sed -n "s/^ *Candidate: //p")"; done' > debian.txt
+
+          newer=""
+          for p in $WATCH; do
+            want=$(awk -v p="$p" '$1 == p { print $2 }' debian.txt)
+            have=$(awk -v p="$p" '$1 == p { print $2 }' built.txt)
+            if [ -z "$want" ] || [ "$want" = "(none)" ]; then echo "::error::Debian did not answer for $p"; exit 1; fi
+            echo "$p: in live-latest ${have:-unknown}, in Debian $want" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ -z "$have" ] || dpkg --compare-versions "$want" gt "$have"; then newer="$newer $p"; fi
+          done
+          if [ -z "$newer" ]; then echo "Up to date: no build needed" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          echo "Newer in Debian:$newer"
+          if [ "$START" != true ]; then echo "Not on the default branch: would start a usb-live build" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+
+          RUNS="repos/$R/actions/workflows/build-live.yml/runs?branch=usb-live"
+          busy=$(gh api "$RUNS&per_page=20" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          if [ "$busy" != 0 ]; then echo "A usb-live build is already running or waiting" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          # If usb-live builds keep failing, try again only every 12 hours instead of every 3
+          last=$(gh api "$RUNS&status=completed&per_page=1" --jq '.workflow_runs[0] | "\(.conclusion) \(.updated_at)"')
+          if [ "${last%% *}" = failure ] && [ $(( $(date +%s) - $(date -d "${last#* }" +%s) )) -lt 43200 ]; then
+            echo "::warning::The last usb-live build failed less than 12 hours ago; not starting another yet"
+            exit 0
+          fi
+          gh workflow run build-live.yml -R "$R" --ref usb-live
+          echo "Started a usb-live build for:$newer" | tee -a "$GITHUB_STEP_SUMMARY"

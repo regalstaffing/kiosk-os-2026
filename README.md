@@ -32,6 +32,7 @@ The owner's rule from the start: **don't lose the current working version when m
 4. `kiosk.service` runs cage + Chromium (`agent/kiosk-browser`) as the `kiosk` user, with a fresh in-memory profile every session.
 5. `kiosk-sessiond` serves the End session page and the looping video player on `http://127.0.0.1:8099`, wipes idle sessions, and opens the admin menu on **Ctrl+Alt+Shift+A** (`agent/kiosk-admin-ui`).
 6. `kiosk-live update` (timer: 3 minutes after boot, then every 2 hours) downloads a newer image from the release; it starts at the next restart. A download cut off by a restart carries on where it stopped.
+7. `kiosk-live confirm` keeps a new version only once the browser has run for a minute and the Kiosk Manager has answered; until then, the next start goes back to the previous version.
 
 ## Releases and test builds
 
@@ -39,8 +40,10 @@ Built by `.github/workflows/build-live.yml`:
 
 | Built from | Release tag | Title on the Releases page | File name for sticks | Who gets it |
 | --- | --- | --- | --- | --- |
-| `usb-live` (on every push that touches the system) | `live-latest` | "Run-from-stick kiosk image: USE THIS for office sticks", marked **Latest** | `kiosk-os-live.img.xz` | Every normal stick, automatically |
+| `usb-live` (on every push that touches the system, and when the build watcher finds a newer Chromium or kernel in Debian) | `live-latest` | "Run-from-stick kiosk image: USE THIS for office sticks", marked **Latest** | `kiosk-os-live.img.xz` | Every normal stick, automatically |
 | Any other branch (run the workflow by hand) | `live-test` | "TEST ONLY, not for office sticks: ...", marked **Pre-release** | `kiosk-os-TEST-<branch>-<version>.img.xz` | Only sticks made from a test build |
+
+`watch-debian.yml` is the build watcher: every 3 hours it compares the Chromium and kernel in `live-latest` (its `packages.txt`) with Debian 13's newest, security updates included, and starts a `usb-live` build when Debian's are newer. GitHub runs scheduled workflows only from the default branch, so it must be on `main` too. Build watcher 2026_12_07 -Aria (Via Claude)
 
 The hard-drive installer (`installer-latest`) is titled "Hard-drive installer: ERASES the PC's drive". Kiosks update from the files by tag name, so titles and the Latest/Pre-release marks can change without affecting them. Clearer release titles 2026_11_29 -Aria (Via Claude)
 
