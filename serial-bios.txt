@@ -1,0 +1,135 @@
+=== FAILED UNITS
+  UNIT LOAD ACTIVE SUB DESCRIPTION
+
+0 loaded units listed.
+=== JOURNAL (warnings)
+Dec 07 20:54:10 kiosk kernel: RETBleed: WARNING: Spectre v2 mitigation leaves CPU vulnerable to RETBleed attacks, data leaks possible!
+Dec 07 20:54:10 kiosk kernel: XFEATURE_XTILE_DATA: calculated size is 0 bytes, cpu state 8192 bytes
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 00]: eax=000600e7 ebx=00002b00 ecx=00002b00 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 01]: eax=0000001f ebx=000029c0 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 02]: eax=00000100 ebx=00000240 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 03]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 04]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 05]: eax=00000040 ebx=00000440 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 06]: eax=00000200 ebx=00000480 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 07]: eax=00000400 ebx=00000680 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 08]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 09]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 0a]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 0b]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 0c]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 0d]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 0e]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 0f]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 10]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 11]: eax=00000040 ebx=00000ac0 ecx=00000002 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 12]: eax=00002000 ebx=00000b00 ecx=00000006 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 13]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 14]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 15]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 16]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 17]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 18]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 19]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 1a]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 1b]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: CPUID[0d, 1c]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:54:10 kiosk kernel: acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+Dec 07 20:54:11 kiosk systemd-udevd[463]: /usr/lib/udev/rules.d/90-alsa-restore.rules:18 GOTO="alsa_restore_std" has no matching label, ignoring.
+Dec 07 20:54:11 kiosk systemd-udevd[463]: /usr/lib/udev/rules.d/90-alsa-restore.rules:18 The line has no effect any more, dropping.
+Dec 07 20:54:11 kiosk systemd-udevd[463]: /usr/lib/udev/rules.d/90-alsa-restore.rules:22 GOTO="alsa_restore_std" has no matching label, ignoring.
+Dec 07 20:54:11 kiosk systemd-udevd[463]: /usr/lib/udev/rules.d/90-alsa-restore.rules:22 The line has no effect any more, dropping.
+=== LOGIND
+Dec 07 20:54:11 kiosk systemd[1]: Starting kiosk-live-boot.service - Kiosk (run from stick): load saved settings and block other USB sticks...
+Dec 07 20:54:15 kiosk kiosk-live[619]: kiosk-live: settings saved to the stick
+Dec 07 20:54:15 kiosk kiosk-live[619]: kiosk-live: boot stick: /sys/devices/pci0000:00/0000:00:04.0/usb2/2-1
+Dec 07 20:54:15 kiosk systemd[1]: Finished kiosk-live-boot.service - Kiosk (run from stick): load saved settings and block other USB sticks.
+Dec 07 20:54:17 kiosk systemd[1]: Starting dbus.service - D-Bus System Message Bus...
+Dec 07 20:54:17 kiosk systemd[1]: Starting systemd-logind.service - User Login Management...
+Dec 07 20:54:17 kiosk systemd[1]: Started dbus.service - D-Bus System Message Bus.
+Dec 07 20:54:18 kiosk systemd-logind[926]: New seat seat0.
+Dec 07 20:54:18 kiosk systemd-logind[926]: Watching system buttons on /dev/input/event1 (Power Button)
+Dec 07 20:54:18 kiosk systemd-logind[926]: Watching system buttons on /dev/input/event0 (AT Translated Set 2 keyboard)
+Dec 07 20:54:18 kiosk systemd[1]: Started systemd-logind.service - User Login Management.
+Dec 07 20:54:18 kiosk dbus-daemon[919]: [system] Activating via systemd: service name='org.freedesktop.hostname1' unit='dbus-org.freedesktop.hostname1.service' requested by ':1.4' (uid=0 pid=933 comm="/usr/sbin/NetworkManager --no-daemon")
+Dec 07 20:54:18 kiosk dbus-daemon[919]: [system] Successfully activated service 'org.freedesktop.hostname1'
+Dec 07 20:54:18 kiosk dbus-daemon[919]: [system] Activating via systemd: service name='org.freedesktop.nm_dispatcher' unit='dbus-org.freedesktop.nm-dispatcher.service' requested by ':1.4' (uid=0 pid=933 comm="/usr/sbin/NetworkManager --no-daemon")
+Dec 07 20:54:18 kiosk dbus-daemon[919]: [system] Successfully activated service 'org.freedesktop.nm_dispatcher'
+Dec 07 20:54:18 kiosk systemd[1]: Starting kiosk-setpw.service - Kiosk (run from stick): set the admin password on first start...
+Dec 07 20:54:18 kiosk (cage)[975]: pam_unix(login:session): session opened for user root(uid=0) by root(uid=0)
+Dec 07 20:54:19 kiosk systemd-logind[926]: New session 1 of user root.
+Dec 07 20:54:19 kiosk systemd-logind[926]: New session 2 of user root.
+=== HWID
+PC: QEMU Ubuntu 26.04 PC (i440FX + PIIX, 1996)
+PC ID: mac:52:54:00:12:34:56  (from network card address)
+Network card ens3: 52:54:00:12:34:56 (wired)
+=== END
+=== FAILED UNITS
+  UNIT LOAD ACTIVE SUB DESCRIPTION
+
+0 loaded units listed.
+=== JOURNAL (warnings)
+Dec 07 20:56:43 kiosk kernel: RETBleed: WARNING: Spectre v2 mitigation leaves CPU vulnerable to RETBleed attacks, data leaks possible!
+Dec 07 20:56:43 kiosk kernel: XFEATURE_XTILE_DATA: calculated size is 0 bytes, cpu state 8192 bytes
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 00]: eax=000600e7 ebx=00002b00 ecx=00002b00 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 01]: eax=0000001f ebx=000029c0 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 02]: eax=00000100 ebx=00000240 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 03]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 04]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 05]: eax=00000040 ebx=00000440 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 06]: eax=00000200 ebx=00000480 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 07]: eax=00000400 ebx=00000680 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 08]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 09]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 0a]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 0b]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 0c]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 0d]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 0e]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 0f]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 10]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 11]: eax=00000040 ebx=00000ac0 ecx=00000002 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 12]: eax=00002000 ebx=00000b00 ecx=00000006 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 13]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 14]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 15]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 16]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 17]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 18]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 19]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 1a]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 1b]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: CPUID[0d, 1c]: eax=00000000 ebx=00000000 ecx=00000000 edx=00000000
+Dec 07 20:56:43 kiosk kernel: acpi PNP0A03:00: fail to add MMCONFIG information, can't access extended configuration space under this bridge
+Dec 07 20:56:44 kiosk systemd-udevd[460]: /usr/lib/udev/rules.d/90-alsa-restore.rules:18 GOTO="alsa_restore_std" has no matching label, ignoring.
+Dec 07 20:56:44 kiosk systemd-udevd[460]: /usr/lib/udev/rules.d/90-alsa-restore.rules:18 The line has no effect any more, dropping.
+Dec 07 20:56:44 kiosk systemd-udevd[460]: /usr/lib/udev/rules.d/90-alsa-restore.rules:22 GOTO="alsa_restore_std" has no matching label, ignoring.
+Dec 07 20:56:44 kiosk systemd-udevd[460]: /usr/lib/udev/rules.d/90-alsa-restore.rules:22 The line has no effect any more, dropping.
+=== LOGIND
+Dec 07 20:56:44 kiosk systemd[1]: Starting kiosk-live-boot.service - Kiosk (run from stick): load saved settings and block other USB sticks...
+Dec 07 20:56:45 kiosk usermod[654]: change user 'root' password
+Dec 07 20:56:45 kiosk kiosk-live[600]: kiosk-live: boot stick: /sys/devices/pci0000:00/0000:00:04.0/usb2/2-1
+Dec 07 20:56:45 kiosk systemd[1]: Finished kiosk-live-boot.service - Kiosk (run from stick): load saved settings and block other USB sticks.
+Dec 07 20:56:47 kiosk systemd[1]: Starting dbus.service - D-Bus System Message Bus...
+Dec 07 20:56:47 kiosk systemd[1]: Starting systemd-logind.service - User Login Management...
+Dec 07 20:56:47 kiosk systemd[1]: Started dbus.service - D-Bus System Message Bus.
+Dec 07 20:56:47 kiosk systemd-logind[906]: New seat seat0.
+Dec 07 20:56:47 kiosk systemd-logind[906]: Watching system buttons on /dev/input/event1 (Power Button)
+Dec 07 20:56:47 kiosk systemd-logind[906]: Watching system buttons on /dev/input/event0 (AT Translated Set 2 keyboard)
+Dec 07 20:56:47 kiosk systemd[1]: Started systemd-logind.service - User Login Management.
+Dec 07 20:56:47 kiosk dbus-daemon[900]: [system] Activating via systemd: service name='org.freedesktop.hostname1' unit='dbus-org.freedesktop.hostname1.service' requested by ':1.5' (uid=0 pid=916 comm="/usr/sbin/NetworkManager --no-daemon")
+Dec 07 20:56:48 kiosk dbus-daemon[900]: [system] Successfully activated service 'org.freedesktop.hostname1'
+Dec 07 20:56:48 kiosk dbus-daemon[900]: [system] Activating via systemd: service name='org.freedesktop.nm_dispatcher' unit='dbus-org.freedesktop.nm-dispatcher.service' requested by ':1.5' (uid=0 pid=916 comm="/usr/sbin/NetworkManager --no-daemon")
+Dec 07 20:56:48 kiosk dbus-daemon[900]: [system] Successfully activated service 'org.freedesktop.nm_dispatcher'
+Dec 07 20:56:48 kiosk systemd[1]: kiosk-setpw.service - Kiosk (run from stick): set the admin password on first start skipped, unmet condition check ConditionPathExists=/run/kiosk-need-password
+Dec 07 20:56:48 kiosk systemd[1]: Started kiosk.service - Kiosk browser (cage + Chromium).
+Dec 07 20:56:48 kiosk (cage)[957]: pam_unix(login:session): session opened for user kiosk(uid=1000) by kiosk(uid=0)
+Dec 07 20:56:48 kiosk systemd-logind[906]: New session 1 of user kiosk.
+Dec 07 20:56:48 kiosk systemd-logind[906]: New session 2 of user kiosk.
+Dec 07 20:56:57 kiosk dbus-daemon[900]: [system] Activating via systemd: service name='org.freedesktop.UPower' unit='upower.service' requested by ':1.15' (uid=1000 pid=991 comm="/usr/lib/chromium/chromium --show-component-extens")
+Dec 07 20:56:57 kiosk dbus-daemon[900]: [system] Successfully activated service 'org.freedesktop.UPower'
+=== HWID
+PC: QEMU Ubuntu 26.04 PC (i440FX + PIIX, 1996)
+PC ID: mac:52:54:00:12:34:56  (from network card address)
+Network card ens3: 52:54:00:12:34:56 (wired)
+=== END
