@@ -96,6 +96,16 @@ Smarter roll-back and build watcher 2026_12_07 -Aria (Via Claude)
 Each check-in tells the Kiosk Manager which version is in each slot, so the manager
 can show "downloaded, starts at the next restart" for a kiosk that still runs an old
 version. Updates check 2026_12_02 -Aria (Via Claude)
+
+Each step of an update also shows in the kiosk's **Log** in the Kiosk Manager: update
+found, downloading (or carrying on), download stopped (and why), downloaded, restarted
+into it on trial, installed (kept), and went back to the previous version. `kiosk-live`
+notes each step in memory (`/run/kiosk-update-notes`) and `kiosk-checkin report` sends
+them right away when the manager can be reached; otherwise they go with a later
+check-in. To tell "went back" from "installed" after a restart, the boot settings keep
+`tried=VERSION` from the moment an update is set to start until it is kept or the
+previous version comes back. GRUB ignores it. Nothing else is written to the stick.
+Update activity in the device log 2026_12_14 -Aria (Via Claude)
 On the admin console, `kiosk update` fetches the newest version and restarts now;
 `kiosk check` shows the versions on the stick.
 

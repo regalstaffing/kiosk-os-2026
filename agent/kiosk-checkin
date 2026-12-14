@@ -6,6 +6,8 @@
                           (kiosk-config.timer runs this every 5 minutes, so a kiosk whose Wi-Fi is
                           typed in later still checks in; after that it does nothing until restart)
   kiosk-checkin status    show the result of the last check-in
+  kiosk-checkin report    send the update notes kiosk-live made (found, downloading, installed,
+                          went back...) without a full check-in; does nothing when there are none
 
 Kiosks check in only at start-up, to keep the manager's database use low. Changes
 made in the manager reach a kiosk when it restarts, or when someone presses
@@ -22,8 +24,13 @@ Each kiosk proves who it is with its own random key (/etc/kiosk/manager.key),
 made the first time it checks in and kept on the stick. The manager only sends
 the admin password, as a scrambled hash, after a manager has approved the kiosk.
 
+Update notes: kiosk-live notes each step of a system update in /run/kiosk-update-notes. They go
+with the next check-in, or right away with "kiosk-checkin report", and the manager shows them in
+the kiosk's Log. Notes not yet sent are kept until the manager has them (at most MAX_NOTES).
+
 The manager address can be changed in /etc/kiosk/manager (URL=...).
 """
+import fcntl
 import json
 import os
 import re
@@ -41,6 +48,9 @@ KEY_FILE = os.path.join(ETC, "manager.key")
 SETTINGS_FILE = os.path.join(ETC, "manager.toml")    # read by kiosk-config
 PW_FILE = os.path.join(ETC, "password-changed")
 STATUS_FILE = "/run/kiosk-checkin.json"
+NOTES_FILE = os.environ.get("KIOSK_UPDATE_NOTES", "/run/kiosk-update-notes")
+MAX_NOTES = 30          # kept while the manager can't be reached; the oldest go first
+NOTES_PER_SEND = 10     # the manager takes at most 10 at a time
 HASH_RE = re.compile(r"^\$6\$(rounds=\d{4,9}\$)?[./0-9A-Za-z]{1,16}\$[./0-9A-Za-z]{86}$")
 
 
@@ -116,6 +126,85 @@ def stick():
     return out
 
 
+# Update notes. Update activity in the device log 2026_12_14 -Aria (Via Claude)
+class NotesLock:
+    """The same lock kiosk-live takes while it adds a note."""
+    def __enter__(self):
+        self.f = open(NOTES_FILE + ".lock", "a")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *a):
+        self.f.close()
+
+
+def pending_notes():
+    """The update notes not sent yet, oldest first (at most NOTES_PER_SEND)."""
+    out = []
+    for line in read(NOTES_FILE).splitlines()[-MAX_NOTES:]:
+        try:
+            n = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(n, dict):
+            out.append(n)
+    return out[:NOTES_PER_SEND]
+
+
+def drop_notes(sent):
+    """Remove notes the manager has, keeping any added meanwhile (and at most MAX_NOTES)."""
+    if not sent or TEST:
+        return
+    sent = list(sent)
+    with NotesLock():
+        lines = [l for l in read(NOTES_FILE).splitlines() if l.strip()]
+        left = []
+        for line in lines:
+            try:
+                n = json.loads(line)
+            except ValueError:
+                continue
+            if n in sent:
+                sent.remove(n)
+            else:
+                left.append(line)
+        write(NOTES_FILE, "".join(l + "\n" for l in left[-MAX_NOTES:]))
+
+
+def post(body):
+    req = urllib.request.Request(manager_url(), data=json.dumps(body).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": "kiosk-checkin"})
+    with urllib.request.urlopen(req, timeout=30) as res:
+        return json.load(res)
+
+
+def report():
+    """Send pending update notes on their own. Needs a kiosk the manager already knows."""
+    notes = pending_notes()
+    key = read(KEY_FILE)
+    if not notes or not re.fullmatch(r"[0-9a-f]{64}", key):
+        return 0
+    pc_id = hardware().get("pc_id", "")
+    if not pc_id:
+        return 1
+    try:
+        reply = post({"pc_id": pc_id, "key": key, "report": True, "updates": notes})
+    except urllib.error.HTTPError as e:
+        log("update notes not sent: manager answered %s" % e.code)
+        if e.code < 500:
+            drop_notes(notes)       # refused (e.g. a kiosk it doesn't know): trying again won't help
+        return 1
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        log("update notes not sent: could not reach the manager: %s" % getattr(e, "reason", e))
+        return 1
+    # Any answer means the manager has them (a manager without update notes ignores them):
+    # never send the same notes again and again
+    drop_notes(notes)
+    if isinstance(reply, dict) and reply.get("ok"):
+        log("sent %d update note%s to the manager" % (len(notes), "" if len(notes) == 1 else "s"))
+    return 0
+
+
 def hardware():
     try:
         r = subprocess.run(["kiosk-hwid", "--json"], capture_output=True, text=True, timeout=20)
@@ -177,12 +266,11 @@ def check_in():
         "password_changed": int(pw_changed) if pw_changed.isdigit() else None,
         "stick": stick(),
     }
-    url = manager_url()
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
-                                 headers={"Content-Type": "application/json", "User-Agent": "kiosk-checkin"})
+    notes = pending_notes()
+    if notes:
+        body["updates"] = notes
     try:
-        with urllib.request.urlopen(req, timeout=30) as res:
-            reply = json.load(res)
+        reply = post(body)
     except urllib.error.HTTPError as e:
         try:
             detail = json.load(e).get("error", "")
@@ -192,6 +280,8 @@ def check_in():
     except (urllib.error.URLError, OSError, ValueError) as e:
         return False, "could not reach the manager: %s" % getattr(e, "reason", e), False, False
 
+    if notes:
+        drop_notes(notes)
     changed = False
     settings = reply.get("settings")
     if isinstance(settings, dict):
@@ -221,12 +311,15 @@ def main(argv):
         except (OSError, ValueError, KeyError):
             print("Manager check-in: not yet since start-up")
         return 0
+    if len(argv) > 1 and argv[1] == "report":
+        return report()
     start_up = len(argv) > 1 and argv[1] == "start-up"
     if len(argv) > 1 and not start_up:
         print(__doc__.strip())
         return 2
     if start_up and answered_since_start_up():
-        return 0                         # already checked in since start-up
+        # Already checked in since start-up: only send update notes that couldn't be sent before
+        return report()
 
     ok, message, changed, answered = check_in()
     log(("manager: " if ok else "manager check-in skipped: ") + message)
