@@ -1,4 +1,6 @@
 # Builds the run-from-stick image and publishes it as the "live-latest" release.
+# Started by a push to usb-live, by hand, or by the build watcher (watch-debian.yml, on main)
+# when Debian has a newer Chromium or kernel than the last release.
 # Also boots it in a virtual PC (old BIOS and UEFI) and keeps screenshots.
 name: Build run-from-stick image
 on:
@@ -8,9 +10,11 @@ on:
     paths: ["live/**", "scripts/**", "agent/**", "system/**", "policies/**", "groups/**", "branding/**", ".github/workflows/build-live.yml"]
 permissions:
   contents: write
+# A new build waits for the one already running instead of cancelling it (the build watcher
+# can start one while a code change is building)
 concurrency:
   group: build-live
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -117,4 +121,4 @@ jobs:
             --notes "Write $IMG to a USB stick (8 GB or larger) with balenaEtcher or Rufus, then boot the PC from the stick. Nothing is written to the PC's own drive. The other files are used by kiosks to update themselves. Built from ${GITHUB_SHA}." \
             --target "${GITHUB_SHA}" \
             "out/$IMG" "out/$IMG.sha256" \
-            out/version out/vmlinuz out/initrd.img out/filesystem.squashfs out/SHA256SUMS
+            out/version out/vmlinuz out/initrd.img out/filesystem.squashfs out/SHA256SUMS out/packages.txt

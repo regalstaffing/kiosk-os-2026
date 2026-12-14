@@ -1,0 +1,11 @@
+[Unit]
+Description=Kiosk (run from stick): keep a new system version once the browser and the kiosk manager work
+After=kiosk-live-boot.service kiosk.service
+Requires=kiosk-live-boot.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/kiosk-live confirm
+
+[Install]
+WantedBy=graphical.target

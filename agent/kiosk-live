@@ -2,8 +2,10 @@
 # Run-from-stick support. The system runs read-only from the stick with all
 # changes in memory; this script handles the few things that must last:
 #
-#   kiosk-live boot            at start-up: load saved settings, block other USB sticks,
-#                              confirm a new system version started fine
+#   kiosk-live boot            at start-up: load saved settings, block other USB sticks
+#   kiosk-live confirm         a new system version is kept (made the default) only once the
+#                              browser has run for a minute and the kiosk manager has answered;
+#                              until then, the next start goes back to the previous version
 #   kiosk-live save            save settings to the stick (group, last working settings,
 #                              admin password hash, device ID, kiosk manager key and settings,
 #                              sound/camera/brightness choices)
@@ -171,12 +173,43 @@ block_other_sticks() {
 
 # --- updates ---
 
-# Called at every start: reads only, and writes just after a new version started for the first time
+# The default slot (the known good version) as kept in the boot settings
+default_slot() { env_list | sed -n 's/^default_slot=//p'; }
+
+# True while this start runs a new version that isn't confirmed yet
+on_trial() {
+    slot=$(running_slot); [ -n "$slot" ] || return 1
+    [ "$(default_slot)" != "$slot" ]
+}
+
 mark_good() {
-    slot=$(running_slot); [ -n "$slot" ] || return 0
-    cur=$(env_list | sed -n 's/^default_slot=//p')
-    [ "$cur" = "$slot" ] && return 0
-    env_set default_slot="$slot" && log "version in slot $slot started fine, now the default"
+    slot=$(running_slot)
+    env_set default_slot="$slot" && log "version in slot $slot works, now the default"
+}
+
+# The kiosk manager answered since start-up (any answer proves the network and HTTPS work)
+manager_answered() { grep -qs '"answered": *true' /run/kiosk-checkin.json; }
+
+# Run by kiosk-live-confirm.service at every start; does nothing unless a new version is on trial.
+# A new version is kept only when the browser has run for 60 s in a row AND the kiosk manager has
+# answered a check-in. A version that starts but breaks the screen, the browser, Wi-Fi or the network
+# never gets there, so the next start brings back the previous version by itself. There is no time
+# limit: the check-in timer retries every 5 minutes. Smarter roll-back 2026_12_07 -Aria (Via Claude)
+confirm() {
+    is_live || return 0
+    on_trial || return 0
+    log "new version $(cat /etc/kiosk/version 2>/dev/null) is on trial: waiting for the browser and the kiosk manager"
+    up=0 waited=0
+    while :; do
+        if pgrep -u kiosk -x chromium >/dev/null; then up=$((up + 15)); else up=0; fi
+        if [ $up -ge 60 ] && manager_answered; then
+            mark_good
+            return 0
+        fi
+        [ $waited -eq 1800 ] && log "still not confirmed after 30 minutes (browser running: $([ $up -gt 0 ] && echo yes || echo no), manager answered: $(manager_answered && echo yes || echo no)); if the kiosk is restarted now, the previous version comes back"
+        sleep 15
+        waited=$((waited + 15))
+    done
 }
 
 file_ok() { [ -n "$2" ] && [ -f "$1" ] && [ "$(sha256sum < "$1" | cut -d' ' -f1)" = "$2" ]; }
@@ -212,6 +245,8 @@ update() {
     cur=$(cat /etc/kiosk/version 2>/dev/null)
     new=$(curl -fsSL --max-time 30 "$RELEASE/version") || { log "could not check for updates"; return 0; }
     if [ "$new" = "$cur" ]; then log "up to date ($cur)"; return 0; fi
+    # While a new version is on trial the spare slot holds the known good one: never overwrite it
+    if on_trial; then log "version $cur is still on trial; $new is downloaded once it is confirmed"; return 0; fi
     # Already downloaded and set to start since this start-up: nothing to write again
     if [ "$(cat "$READY" 2>/dev/null)" = "$new" ] && [ "$now" != --now ]; then log "version $new is ready and starts at the next restart"; return 0; fi
     other=$(other_slot)
@@ -231,6 +266,7 @@ status() {
     echo "Running version: $(cat /etc/kiosk/version 2>/dev/null)  (slot $(running_slot))"
     for s in A B; do echo "Slot $s: $(cat "$MEDIUM/live/$s/version" 2>/dev/null || echo empty)"; done
     env_list 2>/dev/null
+    on_trial && echo "This version is on trial: it becomes the default once the browser has run and the kiosk manager has answered"
     if new_layout; then echo "Boot settings: on the data partition (boot partition is never written)"
     else echo "Boot settings: on the boot partition (stick made before 2026-12; re-make it to protect it from power cuts)"
     fi
@@ -245,8 +281,8 @@ case "${1:-}" in
         is_live || exit 0
         load
         block_other_sticks
-        mark_good || true
         ;;
+    confirm) confirm ;;
     save) save ;;
     usb-guard) usb_guard "$2" ;;
     update) update "${2:-}" ;;

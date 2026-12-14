@@ -5,6 +5,8 @@
 # Produces in OUTDIR:
 #   kiosk-os-live.img.xz          write to a USB stick (balenaEtcher / Rufus)
 #   vmlinuz initrd.img filesystem.squashfs version SHA256SUMS   update files for existing sticks
+#   packages.txt                  every package and version in the image (the build watcher,
+#                                 .github/workflows/watch-debian.yml, compares it with Debian)
 set -eux
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -24,7 +26,9 @@ PKGS=linux-image-amd64,live-boot,systemd-sysv,dbus,ca-certificates,git,curl,grub
 case "$REPO$WORK" in *" "*) echo "paths must not contain spaces"; exit 1 ;; esac
 mkdir -p "$WORK/debs"
 
-# 1. Root file system with everything the hard-drive kiosk has (setup.sh in live mode)
+# 1. Root file system with everything the hard-drive kiosk has (setup.sh in live mode).
+#    Packages come from Debian 13 with its security and stable updates (Chromium and kernel
+#    security fixes are only in trixie-security). Security updates in every build 2026_12_07 -Aria (Via Claude)
 mmdebstrap --mode=root --variant=important \
     --components="main contrib non-free-firmware" \
     ${KEYRING:+--keyring="$KEYRING"} \
@@ -37,7 +41,10 @@ mmdebstrap --mode=root --variant=important \
     --customize-hook='chroot "$1" sh -c "mkdir -p /root/debs && cd /root/debs && apt-get download shim-signed grub-efi-amd64-signed"' \
     --customize-hook="sync-out /root/debs $WORK/debs" \
     --customize-hook='rm -rf "$1/root/debs"; : > "$1/etc/machine-id"' \
-    trixie "$ROOT" http://deb.debian.org/debian
+    trixie "$ROOT" \
+    "deb http://deb.debian.org/debian trixie main contrib non-free-firmware" \
+    "deb http://deb.debian.org/debian trixie-updates main contrib non-free-firmware" \
+    "deb http://deb.debian.org/debian-security trixie-security main contrib non-free-firmware"
 
 # 2. Boot files and the compressed read-only system
 SYS=$WORK/sys; mkdir -p "$SYS"
@@ -46,6 +53,8 @@ cp "$(ls "$ROOT"/boot/initrd.img-* | sort -V | tail -1)" "$SYS/initrd.img"
 echo "$VERSION" > "$SYS/version"
 mksquashfs "$ROOT" "$SYS/filesystem.squashfs" -comp xz -noappend -e boot
 (cd "$SYS" && sha256sum version vmlinuz initrd.img filesystem.squashfs > SHA256SUMS)
+dpkg-query --admindir="$ROOT/var/lib/dpkg" -W -f='${Package} ${Version}\n' | sort > "$SYS/packages.txt"
+grep -E '^(chromium|linux-image-amd64) ' "$SYS/packages.txt"
 
 # 3. Signed UEFI boot loader (works with Secure Boot)
 for d in "$WORK"/debs/*.deb; do dpkg-deb -x "$d" "$WORK/efi-pkgs"; done
