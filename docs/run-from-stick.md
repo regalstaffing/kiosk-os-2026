@@ -112,6 +112,8 @@ On the admin console, `kiosk update` fetches the newest version and restarts now
 **Test builds.** A build from any branch other than `usb-live` is published as the
 `live-test` release, with an image named `kiosk-os-TEST-<branch>-<version>.img.xz`.
 A stick made from it updates only from `live-test`, never from `live-latest`.
+Its version starts with `TEST-` (`TEST-20261214-1551-cbec351`), so the Kiosk Manager
+shows it as a test build and never counts it as the newest office version.
 Re-make it from `kiosk-os-live.img.xz` when testing is over.
 
 ## Power cuts

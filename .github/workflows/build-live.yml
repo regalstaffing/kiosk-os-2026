@@ -109,7 +109,7 @@ jobs:
             TITLE="TEST ONLY, not for office sticks: run-from-stick test build of ${GITHUB_REF_NAME} ($(cat out/version))"
             # Test sticks get their own file name so they can't be mixed up with the real one.
             # Only the stick image is renamed: kiosks update from the other files by name.
-            IMG="kiosk-os-TEST-$(echo "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9.\n-' '-')-$(cat out/version).img.xz"
+            IMG="kiosk-os-TEST-$(echo "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9.\n-' '-')-$(sed 's/^TEST-//' out/version).img.xz"
             # out/ belongs to root (the build runs with sudo).
             sudo mv out/kiosk-os-live.img.xz "out/$IMG"
             sudo rm -f out/kiosk-os-live.img.xz.sha256

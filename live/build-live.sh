@@ -18,6 +18,9 @@ VERSION=$(date -u +%Y%m%d-%H%M)-$(git -C "$REPO" rev-parse --short HEAD)
 # The release this stick updates itself from: live-latest, or live-test for a test build
 CHANNEL=${KIOSK_CHANNEL:-live-latest}
 case "$CHANNEL" in live-latest|live-test) ;; *) echo "KIOSK_CHANNEL must be live-latest or live-test" >&2; exit 1;; esac
+# Test builds say so in their version (TEST-20261214-1551-cbec351), so the Kiosk Manager, "kiosk check"
+# and the release all show at a glance that a kiosk runs a test build. Clear test versions 2026_12_14 -Aria (Via Claude)
+[ "$CHANNEL" = live-test ] && VERSION=TEST-$VERSION
 IMG_MB=3600           # fits "4 GB" sticks; 8 GB or larger recommended
 
 FIRMWARE=firmware-linux-free,firmware-misc-nonfree,firmware-iwlwifi,firmware-realtek,firmware-atheros,firmware-brcm80211,firmware-intel-graphics,firmware-amd-graphics,firmware-intel-sound

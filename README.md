@@ -47,7 +47,7 @@ Built by `.github/workflows/build-live.yml`:
 
 The hard-drive installer (`installer-latest`) is titled "Hard-drive installer: ERASES the PC's drive". Kiosks update from the files by tag name, so titles and the Latest/Pre-release marks can change without affecting them. Clearer release titles 2026_11_29 -Aria (Via Claude)
 
-A test image has `/etc/kiosk/channel` set to `live-test`, so a test stick updates only from test builds and never jumps to the normal version. When testing is over, re-make the test stick from `live-latest`.
+A test image has `/etc/kiosk/channel` set to `live-test`, so a test stick updates only from test builds and never jumps to the normal version. Its version starts with `TEST-` (like `TEST-20261214-1551-cbec351`), so the Kiosk Manager and `kiosk check` show at a glance that a kiosk runs a test build. When testing is over, re-make the test stick from `live-latest`.
 
 `build-installer.yml` builds the hard-drive installer from `main`. `check-groups.yml` checks every `groups/*.toml` for mistakes.
 
