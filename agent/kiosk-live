@@ -14,6 +14,10 @@
 #                              (--now: then restart). Runs 3 minutes after start-up, then every
 #                              2 hours; a part-finished download carries on where it stopped
 #   kiosk-live status          show versions and slots
+#
+# Each step of an update (found, downloading, download stopped, downloaded, on trial, installed,
+# went back to the previous version) is noted for the kiosk manager, which shows it in the kiosk's
+# Log. The notes are kept in memory and sent by kiosk-checkin (see note() below).
 set -u
 
 MEDIUM=/run/live/medium            # the stick's data partition (mounted read-only)
@@ -28,6 +32,8 @@ EFI=/run/kiosk-efi                 # boot partition (old sticks only, see below)
 ENVFILE=$MEDIUM/boot/grubenv
 LOCK=/run/kiosk-live.lock
 READY=/run/kiosk-update-ready      # version downloaded and set to start at the next restart
+NOTES=/run/kiosk-update-notes      # update notes not yet sent to the kiosk manager, one JSON object a line
+NOTED=/run/kiosk-update-noted      # notes made once per start-up, so a retry every 2 hours doesn't repeat them
 # Updates come from live-latest; a test build (see build-live.sh) has "live-test" in /etc/kiosk/channel
 CHANNEL=$(cat /etc/kiosk/channel 2>/dev/null)
 case "$CHANNEL" in live-latest|live-test) ;; *) CHANNEL=live-latest;; esac
@@ -37,6 +43,30 @@ RELEASE=https://github.com/regalstaffing/kiosk-os-2026/releases/download/$CHANNE
 SAVED="group config.toml settings device-id root.hash manager.key manager.toml password-changed devices.json"
 
 log() { echo "kiosk-live: $*"; }
+
+# --- update notes for the kiosk manager ---
+# note KIND VERSION [FROM] [WHY] [once]. Only version-shaped text goes in; KIND and WHY are fixed
+# words from this script. Nothing is written to the stick: the notes are in memory until sent.
+# Update activity in the device log 2026_12_14 -Aria (Via Claude)
+clean_ver() { printf %s "$1" | tr -cd 'A-Za-z0-9._-' | cut -c1-40; }
+note() {
+    kind=$1 ver=$(clean_ver "$2") from=$(clean_ver "${3:-}") why=${4:-}
+    [ -n "$ver" ] || return 0
+    if [ "${5:-}" = once ]; then
+        grep -qxF "$kind $ver $why" "$NOTED" 2>/dev/null && return 0
+        echo "$kind $ver $why" >> "$NOTED"
+    fi
+    line="{\"t\": $(date +%s), \"e\": \"$kind\", \"v\": \"$ver\""
+    [ -n "$from" ] && line="$line, \"from\": \"$from\""
+    [ -n "$why" ] && line="$line, \"why\": \"$why\""
+    ( flock 8; echo "$line}" >> "$NOTES" ) 8>>"$NOTES.lock"
+    log "update note for the manager: $kind $ver${from:+ (running $from)}${why:+ ($why)}"
+}
+# Send the notes now if the manager can be reached; otherwise they go with a later check-in
+send_notes() {
+    [ -s "$NOTES" ] && [ -x /usr/local/sbin/kiosk-checkin ] || return 0
+    timeout 90 /usr/local/sbin/kiosk-checkin report || true
+}
 
 is_live() { [ -d "$MEDIUM/live" ]; }
 
@@ -172,6 +202,9 @@ block_other_sticks() {
 }
 
 # --- updates ---
+# Besides default_slot and try_slot, the boot settings keep tried=VERSION from the moment an update
+# is set to start until it is kept (or the previous version comes back), so the next start can tell
+# the kiosk manager what happened. GRUB never reads it.
 
 # The default slot (the known good version) as kept in the boot settings
 default_slot() { env_list | sed -n 's/^default_slot=//p'; }
@@ -184,7 +217,25 @@ on_trial() {
 
 mark_good() {
     slot=$(running_slot)
-    env_set default_slot="$slot" && log "version in slot $slot works, now the default"
+    env_set default_slot="$slot" tried= || return 1
+    log "version in slot $slot works, now the default"
+    note installed "$(cat /etc/kiosk/version 2>/dev/null)"
+    send_notes
+}
+
+# At start-up after an update was set to start: note whether the new version is running (on trial)
+# or the previous one came back (the new one didn't start, or wasn't kept before a restart).
+check_tried() {
+    tried=$(env_list 2>/dev/null | sed -n 's/^tried=//p')
+    [ -n "$tried" ] || return 0
+    cur=$(cat /etc/kiosk/version 2>/dev/null)
+    if [ "$tried" = "$cur" ]; then
+        on_trial && note trial "$cur"
+    else
+        note reverted "$tried" "$cur"
+        env_set tried=        # once: the next update sets it again
+    fi
+    send_notes
 }
 
 # The kiosk manager answered since start-up (any answer proves the network and HTTPS work)
@@ -197,6 +248,7 @@ manager_answered() { grep -qs '"answered": *true' /run/kiosk-checkin.json; }
 # limit: the check-in timer retries every 5 minutes. Smarter roll-back 2026_12_07 -Aria (Via Claude)
 confirm() {
     is_live || return 0
+    check_tried
     on_trial || return 0
     log "new version $(cat /etc/kiosk/version 2>/dev/null) is on trial: waiting for the browser and the kiosk manager"
     up=0 waited=0
@@ -220,9 +272,9 @@ do_download() {
     other=$1 new=$2 dir=$MEDIUM/live/$1
     [ "$(cat "$dir.new/version" 2>/dev/null)" = "$new" ] || { rm -rf "$dir.new"; mkdir -p "$dir.new"; }
     for f in SHA256SUMS version; do
-        curl -fsSL --retry 3 --max-time 120 -o "$dir.new/$f" "$RELEASE/$f" || { log "download of $f failed"; return 1; }
+        curl -fsSL --retry 3 --max-time 120 -o "$dir.new/$f" "$RELEASE/$f" || { log "download of $f failed"; FAIL=network; return 1; }
     done
-    [ "$(cat "$dir.new/version")" = "$new" ] || { log "the release changed while downloading; trying again later"; rm -rf "$dir.new"; return 1; }
+    [ "$(cat "$dir.new/version")" = "$new" ] || { log "the release changed while downloading; trying again later"; rm -rf "$dir.new"; FAIL=release-changed; return 1; }
     for f in vmlinuz initrd.img filesystem.squashfs; do
         want=$(sed -n "s|^\([0-9a-f]\{64\}\)  $f\$|\1|p" "$dir.new/SHA256SUMS")
         file_ok "$dir.new/$f" "$want" && continue
@@ -233,9 +285,9 @@ do_download() {
             log "could not carry on with $f, downloading it again"
             rm -f "$dir.new/$f"
         fi
-        curl -fsSL --retry 3 --max-time 3600 -o "$dir.new/$f" "$RELEASE/$f" || { log "download of $f failed; carries on at the next check"; return 1; }
+        curl -fsSL --retry 3 --max-time 3600 -o "$dir.new/$f" "$RELEASE/$f" || { log "download of $f failed; carries on at the next check"; FAIL=network; return 1; }
     done
-    (cd "$dir.new" && sha256sum -c --quiet SHA256SUMS) || { log "download is damaged, discarded"; rm -rf "$dir.new"; return 1; }
+    (cd "$dir.new" && sha256sum -c --quiet SHA256SUMS) || { log "download is damaged, discarded"; rm -rf "$dir.new"; FAIL=damaged; return 1; }
     rm -rf "$dir"; mv "$dir.new" "$dir"
 }
 
@@ -249,15 +301,23 @@ update() {
     if on_trial; then log "version $cur is still on trial; $new is downloaded once it is confirmed"; return 0; fi
     # Already downloaded and set to start since this start-up: nothing to write again
     if [ "$(cat "$READY" 2>/dev/null)" = "$new" ] && [ "$now" != --now ]; then log "version $new is ready and starts at the next restart"; return 0; fi
+    note found "$new" "$cur" "" once
     other=$(other_slot)
     if [ "$(cat "$MEDIUM/live/$other/version" 2>/dev/null)" != "$new" ]; then
         # Never overwrite the slot the default (known good) version is in
         log "downloading version $new to slot $other"
-        with_rw do_download "$other" "$new" || return 1
+        if [ "$(cat "$MEDIUM/live/$other.new/version" 2>/dev/null)" = "$new" ]; then note download "$new" "" resumed once
+        else note download "$new" "" "" once
+        fi
+        send_notes
+        FAIL=stick
+        with_rw do_download "$other" "$new" || { note failed "$new" "" "$FAIL" once; send_notes; return 1; }
     fi
-    env_set try_slot="$other" || return 1
+    env_set try_slot="$other" tried="$new" || return 1
     log "version $new will start next time; if it fails, the current version comes back"
     echo "$new" > "$READY"
+    note ready "$new"
+    send_notes
     [ "$now" = --now ] && systemctl reboot
     return 0
 }
