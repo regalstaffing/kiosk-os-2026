@@ -40,7 +40,9 @@ case "$CHANNEL" in live-latest|live-test) ;; *) CHANNEL=live-latest;; esac
 RELEASE=https://github.com/regalstaffing/kiosk-os-2026/releases/download/$CHANNEL
 # devices.json: sound, microphone, camera and brightness choices as plain values. Never config
 # files: kiosk-devices.service checks the values and writes the config itself (see kiosk_devices.py).
-SAVED="group config.toml settings device-id root.hash manager.key manager.toml password-changed devices.json"
+# usage.json: daily usage counts from kiosk-sessiond (only when the manager has usage stats on);
+# plain numbers, read as data by kiosk-checkin and checked again by the manager.
+SAVED="group config.toml settings device-id root.hash manager.key manager.toml password-changed devices.json usage.json"
 
 log() { echo "kiosk-live: $*"; }
 

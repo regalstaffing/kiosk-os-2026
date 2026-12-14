@@ -52,7 +52,8 @@ Remove the stick and restart to get the PC's normal system back.
 
 Only: the admin password (scrambled), the device ID, the group and its last
 working settings, the kiosk manager key and the settings it last sent, and the
-device settings (sound, microphone, camera, brightness) as plain values. The full
+device settings (sound, microphone, camera, brightness) as plain values, and, when the
+manager has usage stats on, the last 31 days of usage counts (`usage.json`). The full
 list is `SAVED` in `agent/kiosk-live`. Browser data, logs and Wi-Fi passwords live
 in memory and are gone after a restart.
 
@@ -60,6 +61,18 @@ Device settings are saved as checked values in `devices.json`, never as config
 files (config files can run programs). At start-up `kiosk-devices.service` checks
 them and writes the sound and camera config itself; a value that doesn't check out
 is ignored, and an unreadable camera choice turns the camera off.
+
+## Usage stats
+
+When a group's **Usage stats** are switched on in the Kiosk Manager, `kiosk-sessiond` counts each
+day's sessions: how many, how long (from the first touch to End session, or to the last touch before
+an idle wipe), how they ended (End session button, idle wipe, restart or power off) and the hour they
+started, in US Central time. Touches under 10 seconds count as brief touches, not sessions; use of the
+admin menu isn't counted. Counts only: nothing typed, no addresses, nothing about who used the kiosk.
+
+The counts are in `/etc/kiosk/usage.json`, copied to the stick every 2 hours when they change and at
+shutdown, and go to the manager with each start-up check-in. A kiosk left on for days also sends them
+once a day. Switched off in the manager, the kiosk deletes its counts. Usage stats 2026_12_14 -Aria (Via Claude)
 
 ## Device settings
 

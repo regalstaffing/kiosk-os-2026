@@ -11,6 +11,11 @@
 
 A session is wiped by restarting kiosk.service: its browser profile lives in a
 runtime directory that systemd deletes whenever the service stops.
+
+Usage stats (only when the kiosk manager switched them on: STATS_SESSIONS=1 in /etc/kiosk/settings):
+daily totals of sessions, their length, how they ended and the hour they started, in
+/etc/kiosk/usage.json, kept on the stick and sent by kiosk-checkin. Counts only, never what was
+typed or opened. Kiosk usage stats 2026_12_14 -Aria (Via Claude)
 """
 import glob
 import http.server
@@ -18,6 +23,7 @@ import json
 import os
 import re
 import select
+import signal
 import struct
 import subprocess
 import sys
@@ -26,6 +32,12 @@ import time
 import urllib.parse
 
 SETTINGS = "/etc/kiosk/settings"
+USAGE = "/etc/kiosk/usage.json"
+USAGE_DAYS = 31
+BRIEF = 10              # input that stopped within 10 s is a brief touch, not a session
+STICK_SAVE = 2 * 3600   # keep the stats on the stick at most every 2 hours (and at shutdown)
+LENGTHS = (60, 300, 900, 1800)   # session length buckets: under 1 min, 1-5, 5-15, 15-30, over 30
+ENDS = ("button", "idle", "restart")
 PORT = 8099
 ORIGIN = "http://127.0.0.1:%d" % PORT
 ADMIN_IDLE = 180
@@ -164,20 +176,119 @@ def kiosk_on_screen():
         return True
 
 
+# --- Usage stats ---
+# Kiosks run on UTC; the offices are in Texas, so days and hours are counted in US Central time.
+# Uses the system's time zone data when it has it, otherwise the US daylight saving rule.
+try:
+    from zoneinfo import ZoneInfo
+    CENTRAL = ZoneInfo("America/Chicago")
+except Exception:
+    CENTRAL = None
+
+
+def central(t):
+    """(date 'YYYY-MM-DD', hour 0-23) of a Unix time, in US Central time."""
+    import datetime as dt
+    if CENTRAL:
+        d = dt.datetime.fromtimestamp(t, CENTRAL)
+    else:
+        u = dt.datetime.fromtimestamp(t, dt.timezone.utc)
+        def nth_sunday(month, n):
+            first = dt.datetime(u.year, month, 1, tzinfo=dt.timezone.utc)
+            return first + dt.timedelta(days=(6 - first.weekday()) % 7 + 7 * (n - 1))
+        start = nth_sunday(3, 2) + dt.timedelta(hours=8)    # 2 am CST = 08:00 UTC
+        end = nth_sunday(11, 1) + dt.timedelta(hours=7)     # 2 am CDT = 07:00 UTC
+        d = u - dt.timedelta(hours=5 if start <= u < end else 6)
+    return d.strftime("%Y-%m-%d"), d.hour
+
+
+def read_usage():
+    try:
+        with open(USAGE) as f:
+            days = json.load(f).get("days")
+        return days if isinstance(days, dict) else {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def write_usage(days):
+    keep = dict(sorted(days.items())[-USAGE_DAYS:])
+    tmp = USAGE + ".new"
+    with open(tmp, "w") as f:
+        json.dump({"days": keep}, f, separators=(",", ":"))
+    os.replace(tmp, USAGE)
+
+
+def record_session(started, seconds, reason):
+    """Add one session (or brief touch) to its day's totals."""
+    date, hour = central(started)
+    days = read_usage()
+    day = days.get(date)
+    if not isinstance(day, dict):
+        day = {"s": 0, "b": 0, "a": 0, "e": [0, 0, 0], "h": [0] * 24, "l": [0] * 5}
+        days[date] = day
+    if seconds < BRIEF:
+        day["b"] += 1
+    else:
+        day["s"] += 1
+        day["a"] += int(seconds)
+        day["e"][ENDS.index(reason)] += 1
+        day["h"][hour] += 1
+        day["l"][sum(seconds >= x for x in LENGTHS)] += 1
+    write_usage(days)
+
+
+def save_to_stick():
+    if os.path.exists("/usr/local/sbin/kiosk-live"):
+        subprocess.run(["/usr/local/sbin/kiosk-live", "save"], timeout=60)
+
+
 class Session:
     def __init__(self, idle_seconds):
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()   # also taken by the shutdown handler, which can run mid-touch()
         self.idle_seconds = idle_seconds
         self.last_input = time.monotonic()
         self.used = False  # any input since the last wipe
         self.settings_mtime = None
+        self.stats = False          # usage stats switched on by the manager
+        self.started = None         # (wall clock, monotonic) of the first input of this session
+        self.unsaved = False        # stats changed since they were last kept on the stick
+        self.saved_at = time.monotonic()
+        self.admin = False          # the admin menu or text console is (or was just) in use
 
     def touch(self):
         with self.lock:
-            self.last_input = time.monotonic()
+            now = time.monotonic()
+            self.last_input = now
             self.used = True
+            if self.started is None and not self.admin:
+                self.started = (time.time(), now)
+
+    def close_stats(self, reason):
+        """Count the session that is ending. reason: button, idle or restart; None drops it."""
+        with self.lock:
+            started, self.started = self.started, None
+            last = self.last_input
+        if not (started and reason and self.stats):
+            return
+        try:
+            record_session(started[0], max(0.0, last - started[1]), reason)
+            self.unsaved = True
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+            log("usage stats not recorded: %s" % e)
+
+    def keep_stats(self, force=False):
+        """Copy the stats to the stick now and then, not after every session (spares the stick)."""
+        if self.unsaved and (force or time.monotonic() - self.saved_at >= STICK_SAVE):
+            self.unsaved = False
+            self.saved_at = time.monotonic()
+            if force:
+                save_to_stick()
+            else:   # never hold up key handling
+                threading.Thread(target=save_to_stick, daemon=True).start()
 
     def end(self, reason):
+        self.close_stats(reason)
         with self.lock:
             self.used = False
             self.last_input = time.monotonic()
@@ -202,7 +313,19 @@ class Session:
         if mtime == self.settings_mtime:
             return
         self.settings_mtime = mtime
-        seconds = idle_seconds_from(load_settings())
+        settings = load_settings()
+        stats = settings.get("STATS_SESSIONS") == "1"
+        if stats != self.stats:
+            log("usage stats %s" % ("on" if stats else "off"))
+            self.stats = stats
+            if not stats and os.path.exists(USAGE) and read_usage():
+                # Switched off in the manager: forget what was counted, on the stick too
+                try:
+                    write_usage({})
+                    save_to_stick()
+                except OSError:
+                    pass
+        seconds = idle_seconds_from(settings)
         if seconds != self.idle_seconds:
             log("idle wipe now after %d s" % seconds)
             with self.lock:
@@ -210,6 +333,12 @@ class Session:
 
     def check_idle(self):
         self.reload_settings()
+        self.keep_stats()
+        if self.admin and not is_active("kiosk-admin.service") and kiosk_on_screen():
+            # Back from the admin menu with a fresh browser: the next touch starts a new session
+            with self.lock:
+                self.admin = False
+                self.started = None
         idle = self.idle_for()
         with self.lock:
             due = self.used and self.idle_seconds > 0 and idle >= self.idle_seconds
@@ -259,6 +388,8 @@ def open_admin_console():
         return
     try:
         log("admin screen requested")
+        SESSION.close_stats(None)   # staff using the admin menu: not a visitor's session
+        SESSION.admin = True
         # Stop the kiosk screen fully before the admin screen takes over the
         # display; starting both at once could leave a blank screen.
         try:
@@ -366,8 +497,19 @@ def idle_seconds_from(settings):
         return 360
 
 
+SESSION = None
+
+
 def main():
-    session = Session(idle_seconds_from(load_settings()))
+    global SESSION
+    session = SESSION = Session(idle_seconds_from(load_settings()))
+
+    def stopping(signum, frame):
+        # Shutting down or restarting: count the session that was open, and keep the stats
+        session.close_stats(None if session.admin else "restart")
+        session.keep_stats(force=True)
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, stopping)
     session.reload_settings()
     idle_seconds = session.idle_seconds
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), make_handler(session))

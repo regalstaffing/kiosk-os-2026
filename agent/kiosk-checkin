@@ -28,6 +28,13 @@ Update notes: kiosk-live notes each step of a system update in /run/kiosk-update
 with the next check-in, or right away with "kiosk-checkin report", and the manager shows them in
 the kiosk's Log. Notes not yet sent are kept until the manager has them (at most MAX_NOTES).
 
+Usage stats: when the manager has them on for the kiosk's group, kiosk-sessiond adds up daily
+totals (sessions, length, how they ended, busy hours) in /etc/kiosk/usage.json. They go with every
+check-in, so they cost the manager nothing extra. A kiosk that stays on for days also sends them once
+a day with "kiosk-checkin report" (kiosk-config.timer runs it every 5 minutes; it only sends when a
+day has passed). Counts only: nothing typed, opened or about who used the kiosk.
+Kiosk usage stats 2026_12_14 -Aria (Via Claude)
+
 The manager address can be changed in /etc/kiosk/manager (URL=...).
 """
 import fcntl
@@ -51,6 +58,9 @@ STATUS_FILE = "/run/kiosk-checkin.json"
 NOTES_FILE = os.environ.get("KIOSK_UPDATE_NOTES", "/run/kiosk-update-notes")
 MAX_NOTES = 30          # kept while the manager can't be reached; the oldest go first
 NOTES_PER_SEND = 10     # the manager takes at most 10 at a time
+USAGE_FILE = os.path.join(ETC, "usage.json")       # written by kiosk-sessiond
+USAGE_SENT = "/run/kiosk-usage-sent"                # when the stats last reached the manager
+USAGE_EVERY = 24 * 3600
 HASH_RE = re.compile(r"^\$6\$(rounds=\d{4,9}\$)?[./0-9A-Za-z]{1,16}\$[./0-9A-Za-z]{86}$")
 
 
@@ -178,30 +188,66 @@ def post(body):
         return json.load(res)
 
 
+def usage():
+    """The daily usage totals, oldest first, when usage stats are on; otherwise None."""
+    on = any(l.strip() == "STATS_SESSIONS=1" for l in read(os.path.join(ETC, "settings")).splitlines())
+    if not on:
+        return None
+    try:
+        with open(USAGE_FILE) as f:
+            days = json.load(f).get("days")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(days, dict) or not days:
+        return None
+    return {"days": [dict(v, d=k) for k, v in sorted(days.items())[-31:] if isinstance(v, dict)]}
+
+
+def usage_sent():
+    if not TEST:
+        write(USAGE_SENT, "%d\n" % time.time())
+
+
+def usage_due():
+    sent = read(USAGE_SENT)
+    return not sent.isdigit() or time.time() - int(sent) >= USAGE_EVERY
+
+
 def report():
-    """Send pending update notes on their own. Needs a kiosk the manager already knows."""
+    """Send pending update notes, and the usage stats once a day, on their own. Needs a kiosk the
+    manager already knows."""
     notes = pending_notes()
+    stats = usage() if usage_due() else None
     key = read(KEY_FILE)
-    if not notes or not re.fullmatch(r"[0-9a-f]{64}", key):
+    if not (notes or stats) or not re.fullmatch(r"[0-9a-f]{64}", key):
         return 0
     pc_id = hardware().get("pc_id", "")
     if not pc_id:
         return 1
+    body = {"pc_id": pc_id, "key": key, "report": True, "updates": notes}
+    if stats:
+        body["usage"] = stats
     try:
-        reply = post({"pc_id": pc_id, "key": key, "report": True, "updates": notes})
+        reply = post(body)
     except urllib.error.HTTPError as e:
-        log("update notes not sent: manager answered %s" % e.code)
+        log("report not sent: manager answered %s" % e.code)
         if e.code < 500:
             drop_notes(notes)       # refused (e.g. a kiosk it doesn't know): trying again won't help
+            if stats:
+                usage_sent()        # try the stats again tomorrow, not every 5 minutes
         return 1
     except (urllib.error.URLError, OSError, ValueError) as e:
-        log("update notes not sent: could not reach the manager: %s" % getattr(e, "reason", e))
+        log("report not sent: could not reach the manager: %s" % getattr(e, "reason", e))
         return 1
     # Any answer means the manager has them (a manager without update notes ignores them):
     # never send the same notes again and again
     drop_notes(notes)
-    if isinstance(reply, dict) and reply.get("ok"):
+    if stats:
+        usage_sent()
+    if isinstance(reply, dict) and reply.get("ok") and notes:
         log("sent %d update note%s to the manager" % (len(notes), "" if len(notes) == 1 else "s"))
+    if isinstance(reply, dict) and reply.get("usage_saved"):
+        log("sent usage stats to the manager (%s days)" % reply["usage_saved"])
     return 0
 
 
@@ -227,6 +273,9 @@ def to_toml(s):
         "",
         "[browser]",
         "printing = " + ("true" if s.get("printing") else "false"),
+        "",
+        "[stats]",
+        "sessions = " + ("true" if (s.get("stats") or {}).get("sessions") is True else "false"),
         "",
         "[allow]",
         "sites = [",
@@ -269,6 +318,9 @@ def check_in():
     notes = pending_notes()
     if notes:
         body["updates"] = notes
+    stats = usage()
+    if stats:
+        body["usage"] = stats
     try:
         reply = post(body)
     except urllib.error.HTTPError as e:
@@ -282,6 +334,7 @@ def check_in():
 
     if notes:
         drop_notes(notes)
+    usage_sent()
     changed = False
     settings = reply.get("settings")
     if isinstance(settings, dict):
