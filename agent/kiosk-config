@@ -26,6 +26,7 @@ SETTINGS = "/etc/kiosk/settings"
 POLICY = "/etc/chromium/policies/managed/kiosk.json"
 END_SESSION = "http://127.0.0.1:8099"
 
+STATS_KINDS = ("sessions", "power", "browser", "network", "admin", "stick", "hardware")
 SITE_RE = re.compile(r"^(https?://)?[A-Za-z0-9*][A-Za-z0-9.*-]*(:\d+)?(/\S*)?$")
 
 
@@ -81,14 +82,14 @@ def validate(text):
     if not isinstance(printing, bool):
         problems.append("[browser] printing must be true or false")
 
-    # Usage stats switches from the kiosk manager: on only when exactly true (fail closed)
+    # Usage stats switches from the kiosk manager: each on only when exactly true (fail closed)
     stats = data.get("stats", {})
-    stats_sessions = isinstance(stats, dict) and stats.get("sessions") is True
+    stats_on = sorted(k for k in STATS_KINDS if isinstance(stats, dict) and stats.get(k) is True)
 
     if problems:
         return None, problems
     return {
-        "stats_sessions": stats_sessions,
+        "stats": stats_on,
         "home_pages": homes,
         "new_tab_page": new_tab,
         "sites": sites,
@@ -189,8 +190,9 @@ def apply(fetch):
     current = read_keyvals(SETTINGS, {})
     idle = settings["idle_minutes"]
     idle = str(int(idle)) if float(idle).is_integer() else str(idle)
-    # Read by kiosk-sessiond. STATS_SESSIONS: usage stats on (1) or off (0), see kiosk-sessiond.
-    want = {"IDLE_MINUTES": idle, "STATS_SESSIONS": "1" if settings["stats_sessions"] else "0"}
+    # Read by kiosk-sessiond. STATS_<KIND>: that kind of usage stats on (1) or off (0), see kiosk-sessiond.
+    want = {"IDLE_MINUTES": idle}
+    want.update(("STATS_" + k.upper(), "1" if k in settings["stats"] else "0") for k in STATS_KINDS)
     if any(current.get(k) != v for k, v in want.items()):
         try:
             with open(SETTINGS) as f:

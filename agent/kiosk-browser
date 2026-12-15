@@ -28,6 +28,14 @@ while true; do
     /usr/bin/chromium --no-first-run --noerrdialogs --ozone-platform=wayland \
         --user-data-dir="$PROFILE" &
     wait $!
+    rc=$?
+    # Usage stats: kiosk-sessiond notes when it closes the browser on purpose (End session, idle
+    # wipe); any other close is counted as the browser closing on its own (crash, window closed).
+    if [ -e "$RUN/ending" ]; then
+        rm -f "$RUN/ending"
+    else
+        echo "$rc" >> "$RUN/browser-exits"
+    fi
     status "Starting a new session…"
     sleep 1
 done

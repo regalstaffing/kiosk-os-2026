@@ -12,10 +12,18 @@
 A session is wiped by restarting kiosk.service: its browser profile lives in a
 runtime directory that systemd deletes whenever the service stops.
 
-Usage stats (only when the kiosk manager switched them on: STATS_SESSIONS=1 in /etc/kiosk/settings):
-daily totals of sessions, their length, how they ended and the hour they started, in
-/etc/kiosk/usage.json, kept on the stick and sent by kiosk-checkin. Counts only, never what was
-typed or opened. Kiosk usage stats 2026_12_14 -Aria (Via Claude)
+Usage stats: daily totals in /etc/kiosk/usage.json, kept on the stick and sent by kiosk-checkin.
+Each kind is counted only when the kiosk manager switched it on for the kiosk's group
+(STATS_<KIND>=1 in /etc/kiosk/settings); switched off, it is not counted and what was counted is
+deleted. Counts and readings only, never what was typed or opened, or who used the kiosk.
+  sessions  sessions, length, how they ended, the hour they started; brief touches
+  power     minutes switched on, first and last minute on, start-ups, on at night (left on)
+  browser   times the browser closed on its own (crash or window closed) and was restarted
+  network   network drops, minutes without a connection, average Wi-Fi signal
+  admin     admin menu logins and wrong passwords
+  stick     free and total space on the stick
+  hardware  peak temperature and peak memory use
+Kiosk usage stats 2026_12_14, more kinds 2026_12_15 -Aria (Via Claude)
 """
 import glob
 import http.server
@@ -38,6 +46,21 @@ BRIEF = 10              # input that stopped within 10 s is a brief touch, not a
 STICK_SAVE = 2 * 3600   # keep the stats on the stick at most every 2 hours (and at shutdown)
 LENGTHS = (60, 300, 900, 1800)   # session length buckets: under 1 min, 1-5, 5-15, 15-30, over 30
 ENDS = ("button", "idle", "restart")
+# The kinds of stats, and the fields each one adds to a day (see the docstring)
+FIELDS = {
+    "sessions": ("s", "b", "a", "e", "h", "l"),
+    "power": ("m", "f", "t", "r", "n"),
+    "browser": ("c",),
+    "network": ("wd", "wm", "wa", "wn"),
+    "admin": ("ao", "af"),
+    "stick": ("sf", "sz"),
+    "hardware": ("tp", "mp"),
+}
+NIGHT = (2, 3)                       # on between 2 and 4 am: left on overnight
+EVENTS = "/run/kiosk-events"         # lines from kiosk-admin-ui: admin-ok, admin-fail
+BROWSER_EXITS = "/run/kiosk/browser-exits"   # a line from kiosk-browser each time Chromium closed on its own
+BROWSER_ENDING = "/run/kiosk/ending"         # written here before closing Chromium on purpose
+STICK = "/run/live/medium"
 PORT = 8099
 ORIGIN = "http://127.0.0.1:%d" % PORT
 ADMIN_IDLE = 180
@@ -186,8 +209,9 @@ except Exception:
     CENTRAL = None
 
 
-def central(t):
-    """(date 'YYYY-MM-DD', hour 0-23) of a Unix time, in US Central time."""
+def central(t, minute=False):
+    """(date 'YYYY-MM-DD', hour 0-23) of a Unix time, in US Central time; with minute=True the
+    minute of the day (0-1439) instead of the hour."""
     import datetime as dt
     if CENTRAL:
         d = dt.datetime.fromtimestamp(t, CENTRAL)
@@ -199,7 +223,7 @@ def central(t):
         start = nth_sunday(3, 2) + dt.timedelta(hours=8)    # 2 am CST = 08:00 UTC
         end = nth_sunday(11, 1) + dt.timedelta(hours=7)     # 2 am CDT = 07:00 UTC
         d = u - dt.timedelta(hours=5 if start <= u < end else 6)
-    return d.strftime("%Y-%m-%d"), d.hour
+    return d.strftime("%Y-%m-%d"), d.hour * 60 + d.minute if minute else d.hour
 
 
 def read_usage():
@@ -219,14 +243,37 @@ def write_usage(days):
     os.replace(tmp, USAGE)
 
 
-def record_session(started, seconds, reason):
-    """Add one session (or brief touch) to its day's totals."""
-    date, hour = central(started)
+def update_day(date, change):
+    """Change one day's totals: change(day) edits the dict in place."""
     days = read_usage()
     day = days.get(date)
     if not isinstance(day, dict):
-        day = {"s": 0, "b": 0, "a": 0, "e": [0, 0, 0], "h": [0] * 24, "l": [0] * 5}
-        days[date] = day
+        day = days[date] = {}
+    change(day)
+    write_usage(days)
+
+
+def drop_kinds(kinds):
+    """Delete the fields of stats kinds that were switched off. True when something was deleted."""
+    gone = {f for k in kinds for f in FIELDS[k]}
+    days = read_usage()
+    left = {d: {f: v for f, v in day.items() if f not in gone} for d, day in days.items() if isinstance(day, dict)}
+    left = {d: day for d, day in left.items() if day}
+    if left == days:
+        return False
+    write_usage(left)
+    return True
+
+
+def record_session(started, seconds, reason):
+    """Add one session (or brief touch) to its day's totals."""
+    date, hour = central(started)
+    update_day(date, lambda day: add_session(day, hour, seconds, reason))
+
+
+def add_session(day, hour, seconds, reason):
+    for k, v in (("s", 0), ("b", 0), ("a", 0), ("e", [0, 0, 0]), ("h", [0] * 24), ("l", [0] * 5)):
+        day.setdefault(k, v)
     if seconds < BRIEF:
         day["b"] += 1
     else:
@@ -235,7 +282,161 @@ def record_session(started, seconds, reason):
         day["e"][ENDS.index(reason)] += 1
         day["h"][hour] += 1
         day["l"][sum(seconds >= x for x in LENGTHS)] += 1
-    write_usage(days)
+
+
+# --- Readings for the other kinds, taken once a minute (cheap: a few small files in /proc and /sys) ---
+def uptime():
+    try:
+        with open("/proc/uptime") as f:
+            return float(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0.0
+
+
+def online():
+    """True when there is a default route (wired or Wi-Fi)."""
+    try:
+        with open("/proc/net/route") as f:
+            return any(l.split()[1:2] == ["00000000"] for l in f.readlines()[1:])
+    except OSError:
+        return False
+
+
+def wifi_signal():
+    """Wi-Fi signal in dBm as a positive number (58 = -58 dBm), or None without Wi-Fi."""
+    try:
+        with open("/proc/net/wireless") as f:
+            for line in f.readlines()[2:]:
+                parts = line.split()
+                level = float(parts[3].rstrip("."))
+                if -110 < level < 0:
+                    return int(round(-level))
+    except (OSError, IndexError, ValueError):
+        pass
+    return None
+
+
+def temperature():
+    """The hottest sensor in whole degrees C (CPU package, ACPI or core sensors), or None."""
+    temps = []
+    for path in glob.glob("/sys/class/thermal/thermal_zone*/temp") + glob.glob("/sys/class/hwmon/hwmon*/temp*_input"):
+        try:
+            with open(path) as f:
+                c = int(f.read().strip()) / 1000
+            if 0 < c < 125:
+                temps.append(c)
+        except (OSError, ValueError):
+            pass
+    return int(round(max(temps))) if temps else None
+
+
+def memory_used():
+    """Memory in use, in percent, or None."""
+    try:
+        info = {}
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, v = line.split(":", 1)
+                info[k] = int(v.split()[0])
+        return int(round(100 * (1 - info["MemAvailable"] / info["MemTotal"])))
+    except (OSError, ValueError, KeyError, ZeroDivisionError):
+        return None
+
+
+def stick_space():
+    """(free MB, total MB) on the stick, or None when not running from a stick."""
+    try:
+        st = os.statvfs(STICK)
+    except OSError:
+        return None
+    return st.f_bavail * st.f_frsize // 1048576, st.f_blocks * st.f_frsize // 1048576
+
+
+def new_lines(path, offset):
+    """Lines added to a file since offset. Returns (lines, new offset); starts over if it shrank."""
+    try:
+        with open(path) as f:
+            f.seek(0, 2)
+            if f.tell() < offset:
+                offset = 0
+            f.seek(offset)
+            data = f.read(65536)
+            return data.splitlines(), offset + len(data.encode())
+    except OSError:
+        return [], 0
+
+
+class Health:
+    """Once a minute: power, browser, network, admin, stick and hardware stats, for the kinds that
+    are switched on."""
+    def __init__(self):
+        self.last = None
+        self.carry = 0.0            # seconds not yet counted as a whole minute
+        self.booted = False
+        self.was_online = None      # None until the first connection since start-up
+        self.events_at = self.exits_at = 0
+        self.stick_day = None
+
+    def tick(self, on, force=False):
+        now = time.monotonic()
+        if not force and self.last is not None and now - self.last < 60:
+            return False
+        self.carry += 60 if self.last is None else now - self.last
+        self.last = now
+        mins = int(self.carry // 60)
+        self.carry -= mins * 60
+        t = time.time()
+        date, minute = central(t, minute=True)
+        hour = minute // 60
+        net_now = online()
+        events, self.events_at = new_lines(EVENTS, self.events_at)
+        exits, self.exits_at = new_lines(BROWSER_EXITS, self.exits_at)
+        first = not self.booted and uptime() < 900    # a start-up, not kiosk-sessiond restarting
+        self.booted = True
+        dropped = self.was_online is True and not net_now
+        offline = self.was_online is not None and not net_now
+        if net_now:
+            self.was_online = True
+        elif self.was_online:
+            self.was_online = False
+        if not on:
+            return False
+        sig = wifi_signal() if "network" in on else None
+        temp = temperature() if "hardware" in on else None
+        mem = memory_used() if "hardware" in on else None
+        space = stick_space() if "stick" in on and self.stick_day != date else None
+        if space:
+            self.stick_day = date
+
+        def change(day):
+            if "power" in on:
+                day["m"] = day.get("m", 0) + mins
+                day["f"] = min(day.get("f", minute), minute)
+                day["t"] = max(day.get("t", minute), minute)
+                day["r"] = day.get("r", 0) + (1 if first else 0)
+                if hour in NIGHT:
+                    day["n"] = 1
+            if "browser" in on and exits:
+                day["c"] = day.get("c", 0) + min(len(exits), 100)
+            if "network" in on:
+                day["wd"] = day.get("wd", 0) + (1 if dropped else 0)
+                day["wm"] = day.get("wm", 0) + (mins if offline else 0)
+                if sig is not None:
+                    n = day.get("wn", 0)
+                    day["wa"] = int(round((day.get("wa", 0) * n + sig) / (n + 1)))
+                    day["wn"] = n + 1
+            if "admin" in on:
+                day["ao"] = day.get("ao", 0) + sum(1 for l in events if l.strip() == "admin-ok")
+                day["af"] = day.get("af", 0) + sum(1 for l in events if l.strip() == "admin-fail")
+            if space:
+                day["sf"], day["sz"] = space
+            if "hardware" in on:
+                if temp is not None:
+                    day["tp"] = max(day.get("tp", 0), temp)
+                if mem is not None:
+                    day["mp"] = max(day.get("mp", 0), mem)
+        update_day(date, change)
+        return True
 
 
 def save_to_stick():
@@ -250,7 +451,8 @@ class Session:
         self.last_input = time.monotonic()
         self.used = False  # any input since the last wipe
         self.settings_mtime = None
-        self.stats = False          # usage stats switched on by the manager
+        self.stats = set()          # the kinds of usage stats switched on by the manager
+        self.health = Health()
         self.started = None         # (wall clock, monotonic) of the first input of this session
         self.unsaved = False        # stats changed since they were last kept on the stick
         self.saved_at = time.monotonic()
@@ -269,7 +471,7 @@ class Session:
         with self.lock:
             started, self.started = self.started, None
             last = self.last_input
-        if not (started and reason and self.stats):
+        if not (started and reason and "sessions" in self.stats):
             return
         try:
             record_session(started[0], max(0.0, last - started[1]), reason)
@@ -296,6 +498,12 @@ class Session:
         if subprocess.run(["systemctl", "is-active", "--quiet", "kiosk.service"]).returncode == 0:
             # Close the browser only: the wrapper wipes the profile and opens
             # a fresh one, with the branded background shown in between.
+            # The note tells kiosk-browser this was on purpose (not counted as a browser crash).
+            try:
+                with open(BROWSER_ENDING, "w"):
+                    pass
+            except OSError:
+                pass
             subprocess.run(["pkill", "-u", "kiosk", "-x", "chromium"])
         else:
             subprocess.run(["systemctl", "start", "kiosk.service"])
@@ -314,17 +522,16 @@ class Session:
             return
         self.settings_mtime = mtime
         settings = load_settings()
-        stats = settings.get("STATS_SESSIONS") == "1"
+        stats = {k for k in FIELDS if settings.get("STATS_" + k.upper()) == "1"}
         if stats != self.stats:
-            log("usage stats %s" % ("on" if stats else "off"))
+            log("usage stats: %s" % (", ".join(sorted(stats)) or "off"))
             self.stats = stats
-            if not stats and os.path.exists(USAGE) and read_usage():
-                # Switched off in the manager: forget what was counted, on the stick too
-                try:
-                    write_usage({})
+            try:
+                # Kinds switched off in the manager: forget what was counted, on the stick too
+                if drop_kinds(set(FIELDS) - stats):
                     save_to_stick()
-                except OSError:
-                    pass
+            except OSError:
+                pass
         seconds = idle_seconds_from(settings)
         if seconds != self.idle_seconds:
             log("idle wipe now after %d s" % seconds)
@@ -333,6 +540,11 @@ class Session:
 
     def check_idle(self):
         self.reload_settings()
+        try:
+            if self.health.tick(self.stats - {"sessions"}):
+                self.unsaved = True
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            log("usage stats reading failed: %s" % e)
         self.keep_stats()
         if self.admin and not is_active("kiosk-admin.service") and kiosk_on_screen():
             # Back from the admin menu with a fresh browser: the next touch starts a new session

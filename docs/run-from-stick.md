@@ -70,6 +70,15 @@ an idle wipe), how they ended (End session button, idle wipe, restart or power o
 started, in US Central time. Touches under 10 seconds count as brief touches, not sessions; use of the
 admin menu isn't counted. Counts only: nothing typed, no addresses, nothing about who used the kiosk.
 
+Other kinds, each with its own switch in the manager, are read once a minute from small files in
+`/proc` and `/sys` (no extra programs): **power** (minutes on, first and last minute on, start-ups,
+on between 2 and 4 am = left on overnight), **browser** (times Chromium closed on its own and was
+restarted; End session and idle wipes leave a note so they aren't counted), **network** (drops,
+minutes without a connection after the first one, average Wi-Fi signal), **admin** (admin menu
+logins and wrong passwords, from `/run/kiosk-events`), **stick** (free and total space, once a day)
+and **hardware** (peak temperature and memory use). USB sticks don't report wear, so there is no
+wear figure. More kinds 2026_12_15 -Aria (Via Claude)
+
 The counts are in `/etc/kiosk/usage.json`, copied to the stick every 2 hours when they change and at
 shutdown, and go to the manager with each start-up check-in. A kiosk left on for days also sends them
 once a day. Switched off in the manager, the kiosk deletes its counts. Usage stats 2026_12_14 -Aria (Via Claude)

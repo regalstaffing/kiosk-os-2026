@@ -58,6 +58,7 @@ STATUS_FILE = "/run/kiosk-checkin.json"
 NOTES_FILE = os.environ.get("KIOSK_UPDATE_NOTES", "/run/kiosk-update-notes")
 MAX_NOTES = 30          # kept while the manager can't be reached; the oldest go first
 NOTES_PER_SEND = 10     # the manager takes at most 10 at a time
+STATS_KINDS = ("sessions", "power", "browser", "network", "admin", "stick", "hardware")
 USAGE_FILE = os.path.join(ETC, "usage.json")       # written by kiosk-sessiond
 USAGE_SENT = "/run/kiosk-usage-sent"                # when the stats last reached the manager
 USAGE_EVERY = 24 * 3600
@@ -190,7 +191,7 @@ def post(body):
 
 def usage():
     """The daily usage totals, oldest first, when usage stats are on; otherwise None."""
-    on = any(l.strip() == "STATS_SESSIONS=1" for l in read(os.path.join(ETC, "settings")).splitlines())
+    on = any(re.fullmatch(r"STATS_[A-Z]+=1", l.strip()) for l in read(os.path.join(ETC, "settings")).splitlines())
     if not on:
         return None
     try:
@@ -275,7 +276,7 @@ def to_toml(s):
         "printing = " + ("true" if s.get("printing") else "false"),
         "",
         "[stats]",
-        "sessions = " + ("true" if (s.get("stats") or {}).get("sessions") is True else "false"),
+    ] + ["%s = %s" % (k, "true" if (s.get("stats") or {}).get(k) is True else "false") for k in STATS_KINDS] + [
         "",
         "[allow]",
         "sites = [",

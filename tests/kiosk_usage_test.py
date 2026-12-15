@@ -138,10 +138,12 @@ base = {"home_pages": ["https://www.regalstaffing.com/portal"], "new_tab_page": 
 for stats, want in (({"sessions": True}, True), ({"sessions": "yes"}, False), (None, False), ({}, False)):
     text = ci.to_toml(dict(base, stats=stats) if stats is not None else base)
     parsed, problems = cfg.validate(text)
-    check("manager stats %r -> sessions %s" % (stats, parsed and parsed["stats_sessions"]), not problems and parsed["stats_sessions"] is want)
+    check("manager stats %r -> sessions %s" % (stats, parsed and parsed["stats"]), not problems and ("sessions" in parsed["stats"]) is want)
 odd, problems = cfg.validate(ci.to_toml(base).replace("sessions = false", 'sessions = "true"'))
-check("a group file with an odd value is still used, stats off", not problems and odd["stats_sessions"] is False)
-check("group files without [stats] are fine", cfg.validate('home_pages = ["https://a.com"]\n[allow]\nsites = ["a.com"]\n')[0]["stats_sessions"] is False)
+check("a group file with an odd value is still used, stats off", not problems and odd["stats"] == [])
+check("group files without [stats] are fine", cfg.validate('home_pages = ["https://a.com"]\n[allow]\nsites = ["a.com"]\n')[0]["stats"] == [])
+every = dict(base, stats={k: True for k in cfg.STATS_KINDS})
+check("all seven kinds reach kiosk-config", cfg.validate(ci.to_toml(every))[0]["stats"] == sorted(cfg.STATS_KINDS))
 
 # --- The daily report only once a day ---
 ci.USAGE_SENT = os.path.join(R, "usage-sent")
@@ -149,6 +151,55 @@ check("report due when never sent", ci.usage_due())
 ci.TEST = False
 ci.usage_sent()
 check("not due again within a day", not ci.usage_due())
+
+# --- The other kinds: power, browser, network, admin, stick, hardware (once a minute) ---
+def settings_kinds(kinds):
+    with open(sd.SETTINGS, "w") as f:
+        f.write("IDLE_MINUTES=6\n" + "".join("STATS_%s=%s\n" % (k.upper(), "1" if k in kinds else "0") for k in sd.FIELDS))
+    os.utime(sd.SETTINGS, (0, time_counter()))
+
+
+sd.write_usage({})
+sd.EVENTS = os.path.join(R, "events"); sd.BROWSER_EXITS = os.path.join(R, "browser-exits"); sd.BROWSER_ENDING = os.path.join(R, "ending")
+net = [True]
+sd.online = lambda: net[0]
+sd.wifi_signal = lambda: 60
+sd.temperature = lambda: 71
+sd.memory_used = lambda: 48
+sd.stick_space = lambda: (5200, 7400)
+sd.uptime = lambda: 120.0
+settings_kinds({"power", "browser", "network", "admin", "stick", "hardware"})
+h = sd.Session(360)
+wall = dt.datetime(2026, 12, 15, 14, 0, tzinfo=dt.timezone.utc).timestamp() - (clock[0] - 10000.0)   # 8 am Central
+for minute in range(10):
+    clock[0] += 60
+    if minute == 3:
+        net[0] = False
+    if minute == 6:
+        net[0] = True
+    if minute == 4:
+        open(sd.EVENTS, "a").write("admin-fail\nadmin-ok\n")
+        open(sd.BROWSER_EXITS, "a").write("139\n")
+    h.check_idle()
+day = json.load(open(sd.USAGE))["days"]["2026-12-15"]
+check("power: minutes on, first/last minute, one start-up, not at night: %s" % {k: day.get(k) for k in "mftrn"},
+      day["m"] == 10 and day["f"] == 8 * 60 + 1 and day["t"] == 8 * 60 + 10 and day["r"] == 1 and "n" not in day)
+check("network: one drop, 3 minutes down, signal -60 dBm", day["wd"] == 1 and day["wm"] == 3 and day["wa"] == 60 and day["wn"] == 10)
+check("admin: one login, one wrong password", day["ao"] == 1 and day["af"] == 1)
+check("browser: one close on its own", day["c"] == 1)
+check("stick: free and total space, read once a day", day["sf"] == 5200 and day["sz"] == 7400)
+check("hardware: peak temperature and memory", day["tp"] == 71 and day["mp"] == 48)
+check("no session fields when sessions are off", "s" not in day)
+# Switching some kinds off deletes only their numbers
+settings_kinds({"power", "stick"})
+h.check_idle()
+day = json.load(open(sd.USAGE))["days"]["2026-12-15"]
+check("switched off: their fields are gone, the rest stay: %s" % sorted(day), set(day) <= {"m", "f", "t", "r", "n", "sf", "sz"} and "m" in day)
+check("check-in sends them while any kind is on", ci.usage() is not None)
+# Ending a session on purpose leaves a note so the browser close isn't counted
+sd.subprocess = type("FakeSubprocess", (), {"run": staticmethod(lambda *a, **k: type("R", (), {"returncode": 0})())})
+h.end("button")
+check("End session leaves the on-purpose note for kiosk-browser", os.path.exists(sd.BROWSER_ENDING))
 
 print("\n%s" % ("all passed" if not failed else "%d failed" % failed))
 sys.exit(1 if failed else 0)
