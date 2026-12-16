@@ -59,7 +59,7 @@ A test image has `/etc/kiosk/channel` set to `live-test`, so a test stick update
 4. With the owner's OK, merge into `usb-live`. Office sticks download it within a few hours of being on and switch at their next restart.
 5. If the change matters to the hard-drive edition too (for example anything in `agent/kiosk-sessiond`), bring it to `main` as well.
 
-Tests: `python3 tests/kiosk_devices_restore_test.py` (device settings restore) and `live/test-boot.sh` (boots the image in QEMU; the workflow runs it and saves screenshots).
+Tests: `python3 tests/kiosk_devices_restore_test.py` (device settings restore), `python3 -I tests/kiosk_usage_test.py` (usage stats) and `live/test-boot.sh` (boots the image in QEMU; the workflow runs it and saves screenshots).
 
 ## Layout
 
@@ -82,7 +82,7 @@ Tests: `python3 tests/kiosk_devices_restore_test.py` (device settings restore) a
 | --- | --- |
 | `kiosk` | The admin command in the Text console: `kiosk check`, `kiosk update`, `kiosk group`, `kiosk back`… |
 | `kiosk-browser` | Starts Chromium inside cage, again after every session |
-| `kiosk-sessiond` | End session page, looping video page (`/loop?v=VIDEO&start=S&end=E`), idle wipe, admin key combination |
+| `kiosk-sessiond` | End session page, looping video page (`/loop?v=VIDEO&start=S&end=E`), idle wipe, admin key combination, usage stats when the manager has them on |
 | `kiosk-admin-ui` | The admin menu (Wi-Fi, Device settings, Check for settings now, Text console, password, restart) |
 | `kiosk_devices.py` | Device settings screen, and `restore` at boot (run by `kiosk-devices.service`) |
 | `kiosk-checkin` | Checks in with the Kiosk Manager and saves what it sends |

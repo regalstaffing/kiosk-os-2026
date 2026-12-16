@@ -49,6 +49,16 @@ def back_to_kiosk():
     subprocess.Popen(["systemctl", "start", "--no-block", "kiosk.service"])
 
 
+# --- Usage stats: admin logins and wrong passwords, read by kiosk-sessiond (counted only when the
+# manager has admin stats on). Just the event, never what was typed. 2026_12_15 -Aria (Via Claude)
+def note_event(what):
+    try:
+        with open("/run/kiosk-events", "a") as f:
+            f.write(what + "\n")
+    except OSError:
+        pass
+
+
 # --- password check against /etc/shadow (root) ---
 
 _libcrypt = ctypes.CDLL("libcrypt.so.1")
@@ -248,11 +258,13 @@ class AdminWindow(Gtk.Window):
             self.login_msg.set_text("Too many attempts. Wait a minute and try again.")
             return
         if root_password_ok(self.password.get_text()):
+            note_event("admin-ok")
             self.password.set_text("")
             self.refresh_status()
             self.stack.set_visible_child_name("menu")
         else:
             self.password.set_text("")
+            note_event("admin-fail")
             count = record_failure()
             left = MAX_FAILURES - count
             self.login_msg.set_text("Wrong password." if left > 0 else

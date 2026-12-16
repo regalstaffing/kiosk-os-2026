@@ -52,7 +52,8 @@ Remove the stick and restart to get the PC's normal system back.
 
 Only: the admin password (scrambled), the device ID, the group and its last
 working settings, the kiosk manager key and the settings it last sent, and the
-device settings (sound, microphone, camera, brightness) as plain values. The full
+device settings (sound, microphone, camera, brightness) as plain values, and, when the
+manager has usage stats on, the last 31 days of usage counts (`usage.json`). The full
 list is `SAVED` in `agent/kiosk-live`. Browser data, logs and Wi-Fi passwords live
 in memory and are gone after a restart.
 
@@ -60,6 +61,27 @@ Device settings are saved as checked values in `devices.json`, never as config
 files (config files can run programs). At start-up `kiosk-devices.service` checks
 them and writes the sound and camera config itself; a value that doesn't check out
 is ignored, and an unreadable camera choice turns the camera off.
+
+## Usage stats
+
+When a group's **Usage stats** are switched on in the Kiosk Manager, `kiosk-sessiond` counts each
+day's sessions: how many, how long (from the first touch to End session, or to the last touch before
+an idle wipe), how they ended (End session button, idle wipe, restart or power off) and the hour they
+started, in US Central time. Touches under 10 seconds count as brief touches, not sessions; use of the
+admin menu isn't counted. Counts only: nothing typed, no addresses, nothing about who used the kiosk.
+
+Other kinds, each with its own switch in the manager, are read once a minute from small files in
+`/proc` and `/sys` (no extra programs): **power** (minutes on, first and last minute on, start-ups,
+on between 2 and 4 am = left on overnight), **browser** (times Chromium closed on its own and was
+restarted; End session and idle wipes leave a note so they aren't counted), **network** (drops,
+minutes without a connection after the first one, average Wi-Fi signal), **admin** (admin menu
+logins and wrong passwords, from `/run/kiosk-events`), **stick** (free and total space, once a day)
+and **hardware** (peak temperature and memory use). USB sticks don't report wear, so there is no
+wear figure. More kinds 2026_12_15 -Aria (Via Claude)
+
+The counts are in `/etc/kiosk/usage.json`, copied to the stick every 2 hours when they change and at
+shutdown, and go to the manager with each start-up check-in. A kiosk left on for days also sends them
+once a day. Switched off in the manager, the kiosk deletes its counts. Usage stats 2026_12_14 -Aria (Via Claude)
 
 ## Device settings
 
