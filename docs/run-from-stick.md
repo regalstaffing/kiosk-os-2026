@@ -131,6 +131,18 @@ Update activity in the device log 2026_12_14 -Aria (Via Claude)
 On the admin console, `kiosk update` fetches the newest version and restarts now;
 `kiosk check` shows the versions on the stick.
 
+**Check for updates now (from the Kiosk Manager).** On the Devices page or a kiosk's page, a
+manager can ask some or all kiosks to check for a new version straight away, and optionally to
+restart into it when nobody is using them. Every 5 minutes (`kiosk-config.timer`, after the
+start-up check-in) `kiosk-checkin` reads `GET /api/update-now`: one short list for every kiosk,
+cached by Vercel, naming kiosks only by a hash of the request and their manager ID (saved in
+`/run/kiosk-checkin.json` at check-in). A matching request made since this start-up starts
+`kiosk-live-update.service` (the normal check) once. With "restart when free" it also writes
+`/run/kiosk-restart-when-free` (until when, and the request); `kiosk-sessiond` then restarts the
+kiosk only if a new version is ready (`/run/kiosk-update-ready`), the browser is on screen, no
+session is running and nobody has touched it for 3 minutes, never in the admin menu. Everything in
+the list is checked as data; nothing in it is run. Check for updates now 2026_12_18 -Aria (Via Claude)
+
 **Test builds.** A build from any branch other than `usb-live` is published as the
 `live-test` release, with an image named `kiosk-os-TEST-<branch>-<version>.img.xz`.
 A stick made from it updates only from `live-test`, never from `live-latest`.

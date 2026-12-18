@@ -85,7 +85,7 @@ Tests: `python3 tests/kiosk_devices_restore_test.py` (device settings restore), 
 | `kiosk-sessiond` | End session page, looping video page (`/loop?v=VIDEO&start=S&end=E`), idle wipe, admin key combination, usage stats when the manager has them on |
 | `kiosk-admin-ui` | The admin menu (Wi-Fi, Device settings, Check for settings now, Text console, password, restart) |
 | `kiosk_devices.py` | Device settings screen, and `restore` at boot (run by `kiosk-devices.service`) |
-| `kiosk-checkin` | Checks in with the Kiosk Manager and saves what it sends |
+| `kiosk-checkin` | Checks in with the Kiosk Manager and saves what it sends; every 5 minutes also looks for a manager's "Check for updates now" |
 | `kiosk-config` | Turns group settings into Chromium's policy; also checks group files |
 | `kiosk-hwid` | Works out the PC's ID (serial, board, UUID…) for the manager |
 | `kiosk-live` | Stick only: saving settings to the stick, USB guard, updates and roll-back |
