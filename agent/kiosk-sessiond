@@ -24,6 +24,11 @@ deleted. Counts and readings only, never what was typed or opened, or who used t
   stick     free and total space on the stick
   hardware  peak temperature and peak memory use
 Kiosk usage stats 2026_12_14, more kinds 2026_12_15 -Aria (Via Claude)
+
+Restart when free: when a manager pressed "Check for updates now" with "restart when free" (see
+kiosk-checkin), the kiosk restarts into the downloaded version once nobody has touched it for
+FREE_IDLE seconds since the last session ended, and never in the admin menu or text console.
+Check for updates now 2026_12_18 -Aria (Via Claude)
 """
 import glob
 import http.server
@@ -65,6 +70,9 @@ PORT = 8099
 ORIGIN = "http://127.0.0.1:%d" % PORT
 ADMIN_IDLE = 180
 CONSOLE_IDLE = 600
+RESTART_WHEN_FREE = "/run/kiosk-restart-when-free"   # "<until> <request id>", from kiosk-checkin
+UPDATE_READY = "/run/kiosk-update-ready"             # from kiosk-live: a new version starts at the next restart
+FREE_IDLE = 180
 
 # struct input_event on 64-bit Linux: timeval (2 longs), type, code, value
 EVENT = struct.Struct("llHHi")
@@ -439,6 +447,18 @@ class Health:
         return True
 
 
+def restart_wanted():
+    """A manager asked for a restart when free, it hasn't expired, and a new version is ready."""
+    try:
+        with open(RESTART_WHEN_FREE) as f:
+            until = f.read().split()[0]
+        with open(UPDATE_READY) as f:
+            ready = f.read().strip()
+    except (OSError, IndexError):
+        return False
+    return until.isdigit() and time.time() < int(until) and bool(re.fullmatch(r"[A-Za-z0-9._-]{1,40}", ready))
+
+
 def save_to_stick():
     if os.path.exists("/usr/local/sbin/kiosk-live"):
         subprocess.run(["/usr/local/sbin/kiosk-live", "save"], timeout=60)
@@ -556,6 +576,16 @@ class Session:
             due = self.used and self.idle_seconds > 0 and idle >= self.idle_seconds
         if due and kiosk_on_screen():
             self.end("idle")
+            return
+        with self.lock:
+            free = not self.used and not self.admin
+        if free and idle >= FREE_IDLE and kiosk_on_screen() and restart_wanted():
+            log("restarting into the new version: a manager asked for it and nobody is using the kiosk")
+            try:
+                os.remove(RESTART_WHEN_FREE)      # once, even if the restart is held up
+            except OSError:
+                pass
+            subprocess.run(["systemctl", "reboot"])
             return
         if idle >= ADMIN_IDLE and is_active("kiosk-admin.service"):
             log("closing idle admin screen")
