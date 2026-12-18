@@ -43,8 +43,9 @@ kiosk. Every 5 minutes the kiosk reads a short list of such requests from the ma
 /api/update-now, the same for every kiosk and cached by Vercel for a few minutes, so it costs the
 database almost nothing). The list names kiosks only by a hash of the request and the kiosk's ID.
 A request is acted on once, and only if it was made after this start-up (a kiosk that started
-since then checks for updates by itself 3 minutes after start-up). The download runs in
-kiosk-live-update.service, as the normal check does. "Restart when free" leaves a note
+since then checks for updates by itself 3 minutes after start-up). "kiosk-live update-now" first
+answers the manager (an update note: will it update, already downloaded, up to date, on trial, or
+no network), then runs the normal update. "Restart when free" leaves a note
 (RESTART_WHEN_FREE) for kiosk-sessiond, which restarts the kiosk only when a new version is ready
 and nobody has touched it for a few minutes. Check for updates now 2026_12_18 -Aria (Via Claude)
 
@@ -304,8 +305,12 @@ def update_now():
             f.write(r["id"] + "\n")
         if restart:
             write(RESTART_WHEN_FREE, "%d %s\n" % (time.time() + UPDATE_NOW_HOURS * 3600, r["id"]))
-        # The same unit as the daily check (long time limit, low priority); it notes each step for the Log
-        subprocess.run(["systemctl", "start", "--no-block", "kiosk-live-update.service"])
+        # kiosk-live answers the manager first (will it update, restart when free?), then runs the
+        # normal update, which notes each step for the Log. Low priority, in the background, as the
+        # 2-hourly check does.
+        cmd = ["/usr/local/sbin/kiosk-live", "update-now"] + (["--restart"] if restart else [])
+        subprocess.run(["systemd-run", "--no-block", "--unit=kiosk-update-now-" + r["id"], "--property=Nice=10",
+                        "--property=IOSchedulingClass=idle", "--collect"] + cmd)
         return 0
     return 0
 

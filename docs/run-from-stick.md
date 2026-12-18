@@ -136,8 +136,11 @@ manager can ask some or all kiosks to check for a new version straight away, and
 restart into it when nobody is using them. Every 5 minutes (`kiosk-config.timer`, after the
 start-up check-in) `kiosk-checkin` reads `GET /api/update-now`: one short list for every kiosk,
 cached by Vercel, naming kiosks only by a hash of the request and their manager ID (saved in
-`/run/kiosk-checkin.json` at check-in). A matching request made since this start-up starts
-`kiosk-live-update.service` (the normal check) once. With "restart when free" it also writes
+`/run/kiosk-checkin.json` at check-in). A matching request made since this start-up runs
+`kiosk-live update-now` once. It answers the manager straight away with an update note (shown in the
+kiosk's Log): a newer version is out and it is downloading it, it is already downloaded, the kiosk is
+up to date, the running version is still on trial, or the update site can't be reached; and whether
+it will restart when free. Then it runs the normal update. With "restart when free" it also writes
 `/run/kiosk-restart-when-free` (until when, and the request); `kiosk-sessiond` then restarts the
 kiosk only if a new version is ready (`/run/kiosk-update-ready`), the browser is on screen, no
 session is running and nobody has touched it for 3 minutes, never in the admin menu. Everything in

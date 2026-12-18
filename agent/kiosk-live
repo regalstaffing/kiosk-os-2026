@@ -13,6 +13,9 @@
 #   kiosk-live update [--now]  download a newer system image to the stick for the next start
 #                              (--now: then restart). Runs 3 minutes after start-up, then every
 #                              2 hours; a part-finished download carries on where it stopped
+#   kiosk-live update-now [--restart]  a manager pressed "Check for updates now": tell the manager
+#                              right away whether this kiosk will update (and restart when free),
+#                              then run the normal update
 #   kiosk-live status          show versions and slots
 #
 # Each step of an update (found, downloading, download stopped, downloaded, on trial, installed,
@@ -324,6 +327,32 @@ update() {
     return 0
 }
 
+# "Check for updates now" from the Kiosk Manager (started by kiosk-checkin). First an answer for the
+# manager's Log, as an update note: asked VERSION FROM WHY, where WHY says what happens next:
+#   update[-restart]      a newer version is out; downloading it now (and restarting into it when free)
+#   downloaded[-restart]  the newer version is already on the stick; starts at the next restart (or when free)
+#   up-to-date            nothing newer; nothing happens
+#   on-trial              this kiosk runs a new version not yet confirmed; it downloads later
+#   no-network            the update site couldn't be reached; the normal check tries again in 2 hours
+# Then the normal update, which notes each step as usual. Check for updates now 2026_12_18 -Aria (Via Claude)
+update_now() {
+    is_live || { log "not running from a stick"; return 0; }
+    r=""; [ "${1:-}" = --restart ] && r=-restart
+    cur=$(cat /etc/kiosk/version 2>/dev/null)
+    if ! new=$(curl -fsSL --max-time 30 "$RELEASE/version") || [ -z "$(clean_ver "$new")" ]; then
+        note asked "$cur" "$cur" no-network; send_notes; return 0
+    fi
+    if [ "$new" = "$cur" ]; then why=up-to-date
+    elif on_trial; then why=on-trial
+    elif [ "$(cat "$READY" 2>/dev/null)" = "$new" ]; then why=downloaded$r
+    else why=update$r
+    fi
+    note asked "$new" "$cur" "$why"
+    send_notes
+    case $why in update*) update ;; esac
+    return 0
+}
+
 status() {
     echo "Running version: $(cat /etc/kiosk/version 2>/dev/null)  (slot $(running_slot))"
     for s in A B; do echo "Slot $s: $(cat "$MEDIUM/live/$s/version" 2>/dev/null || echo empty)"; done
@@ -348,6 +377,7 @@ case "${1:-}" in
     save) save ;;
     usb-guard) usb_guard "$2" ;;
     update) update "${2:-}" ;;
+    update-now) update_now "${2:-}" ;;
     status) status ;;
-    *) sed -n '2,15p' "$0"; exit 2 ;;
+    *) sed -n '2,19p' "$0"; exit 2 ;;
 esac
