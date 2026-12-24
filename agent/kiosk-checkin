@@ -8,6 +8,8 @@
   kiosk-checkin status    show the result of the last check-in
   kiosk-checkin report    send the update notes kiosk-live made (found, downloading, installed,
                           went back...) without a full check-in; does nothing when there are none
+  kiosk-checkin update-now  see whether a manager pressed "Check for updates now" for this kiosk
+                          (kiosk-config.timer runs it every 5 minutes, after the start-up check-in)
 
 Kiosks check in only at start-up, to keep the manager's database use low. Changes
 made in the manager reach a kiosk when it restarts, or when someone presses
@@ -35,9 +37,22 @@ a day with "kiosk-checkin report" (kiosk-config.timer runs it every 5 minutes; i
 day has passed). Counts only: nothing typed, opened or about who used the kiosk.
 Kiosk usage stats 2026_12_14 -Aria (Via Claude)
 
+Check for updates now (run-from-stick only): a manager can ask some or all kiosks to check for a new
+system version straight away, and optionally to restart into it the next time nobody is using the
+kiosk. Every 5 minutes the kiosk reads a short list of such requests from the manager (GET
+/api/update-now, the same for every kiosk and cached by Vercel for a few minutes, so it costs the
+database almost nothing). The list names kiosks only by a hash of the request and the kiosk's ID.
+A request is acted on once, and only if it was made after this start-up (a kiosk that started
+since then checks for updates by itself 3 minutes after start-up). "kiosk-live update-now" first
+answers the manager (an update note: will it update, already downloaded, up to date, on trial, or
+no network), then runs the normal update. "Restart when free" leaves a note
+(RESTART_WHEN_FREE) for kiosk-sessiond, which restarts the kiosk only when a new version is ready
+and nobody has touched it for a few minutes. Check for updates now 2026_12_18 -Aria (Via Claude)
+
 The manager address can be changed in /etc/kiosk/manager (URL=...).
 """
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -62,6 +77,11 @@ STATS_KINDS = ("sessions", "power", "browser", "network", "admin", "stick", "har
 USAGE_FILE = os.path.join(ETC, "usage.json")       # written by kiosk-sessiond
 USAGE_SENT = "/run/kiosk-usage-sent"                # when the stats last reached the manager
 USAGE_EVERY = 24 * 3600
+UPDATE_NOW_DONE = "/run/kiosk-update-now-done"          # requests already acted on since start-up
+RESTART_WHEN_FREE = "/run/kiosk-restart-when-free"      # read by kiosk-sessiond: "<until> <request id>"
+UPDATE_NOW_HOURS = 24                                   # a restart request is kept this long
+ID_RE = re.compile(r"^[0-9a-f]{12}$")
+REQUEST_RE = re.compile(r"^[0-9a-f]{16}$")
 HASH_RE = re.compile(r"^\$6\$(rounds=\d{4,9}\$)?[./0-9A-Za-z]{1,16}\$[./0-9A-Za-z]{86}$")
 
 
@@ -214,6 +234,87 @@ def usage_due():
     return not sent.isdigit() or time.time() - int(sent) >= USAGE_EVERY
 
 
+def update_now_url():
+    """The manager's update-now address, next to its check-in address."""
+    url = manager_url()
+    m = re.fullmatch(r"(https://[^/?#]+)/api/checkin/?", url)
+    return m.group(1) + "/api/update-now" if m else None
+
+
+def boot_time():
+    for line in read("/proc/stat").splitlines():
+        if line.startswith("btime "):
+            try:
+                return int(line.split()[1])
+            except (IndexError, ValueError):
+                return 0
+    return 0
+
+
+def my_device_id():
+    try:
+        with open(STATUS_FILE) as f:
+            d = json.load(f).get("device_id", "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return d if isinstance(d, str) and ID_RE.match(d) else ""
+
+
+def wanted(req, device_id, done, booted):
+    """True when this request is for this kiosk and hasn't been acted on. Everything in it is data."""
+    if not isinstance(req, dict):
+        return False
+    rid, at = req.get("id"), req.get("at")
+    if not (isinstance(rid, str) and REQUEST_RE.match(rid)) or rid in done:
+        return False
+    if not isinstance(at, int) or isinstance(at, bool) or at // 1000 < booted:
+        return False
+    if req.get("all") is True:
+        return True
+    targets = req.get("devices")
+    mine = hashlib.sha256((rid + device_id).encode()).hexdigest()[:16]
+    return isinstance(targets, list) and mine in targets[:500]
+
+
+def update_now():
+    """Act on a manager's "Check for updates now" request for this kiosk, if there is one."""
+    if not os.path.isdir("/run/live/medium/live") and not TEST:
+        return 0                          # stick kiosks only: a hard drive updates at start-up
+    device_id, url = my_device_id(), update_now_url()
+    if not (device_id and url):
+        return 0
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "kiosk-checkin"})
+        with urllib.request.urlopen(req, timeout=20) as res:
+            reply = json.load(res)
+    except (urllib.error.URLError, OSError, ValueError):
+        return 0                          # try again in 5 minutes
+    requests = reply.get("requests") if isinstance(reply, dict) else None
+    if not isinstance(requests, list):
+        return 0
+    done = set(read(UPDATE_NOW_DONE).split())
+    booted = boot_time()
+    for r in requests[:20]:
+        if not wanted(r, device_id, done, booted):
+            continue
+        restart = r.get("restart") is True
+        log("a manager asked this kiosk to check for updates now%s" % (" and restart when free" if restart else ""))
+        if TEST:
+            return 0
+        with open(UPDATE_NOW_DONE, "a") as f:
+            f.write(r["id"] + "\n")
+        if restart:
+            write(RESTART_WHEN_FREE, "%d %s\n" % (time.time() + UPDATE_NOW_HOURS * 3600, r["id"]))
+        # kiosk-live answers the manager first (will it update, restart when free?), then runs the
+        # normal update, which notes each step for the Log. Low priority, in the background, as the
+        # 2-hourly check does.
+        cmd = ["/usr/local/sbin/kiosk-live", "update-now"] + (["--restart"] if restart else [])
+        subprocess.run(["systemd-run", "--no-block", "--unit=kiosk-update-now-" + r["id"], "--property=Nice=10",
+                        "--property=IOSchedulingClass=idle", "--collect"] + cmd)
+        return 0
+    return 0
+
+
 def report():
     """Send pending update notes, and the usage stats once a day, on their own. Needs a kiosk the
     manager already knows."""
@@ -299,6 +400,9 @@ def answered_since_start_up():
         return False
 
 
+DEVICE = {"id": ""}     # this kiosk's ID in the manager, from the last answer
+
+
 def check_in():
     """Returns (ok, message, changed, answered). answered: the manager replied, even with an error."""
     hw = hardware()
@@ -353,6 +457,8 @@ def check_in():
 
     group = reply.get("group") or {}
     state = "approved" if reply.get("approved") else "waiting for a manager to approve it"
+    did = reply.get("device_id")
+    DEVICE["id"] = did if isinstance(did, str) and ID_RE.match(did) else ""
     return True, "checked in as %s, group %s, %s" % (reply.get("name", "?"), group.get("name", "?"), state), changed, True
 
 
@@ -367,20 +473,27 @@ def main(argv):
         return 0
     if len(argv) > 1 and argv[1] == "report":
         return report()
+    if len(argv) > 1 and argv[1] == "update-now":
+        return update_now()
     start_up = len(argv) > 1 and argv[1] == "start-up"
     if len(argv) > 1 and not start_up:
         print(__doc__.strip())
         return 2
     if start_up and answered_since_start_up():
-        # Already checked in since start-up: only send update notes that couldn't be sent before
-        return report()
+        # Already checked in since start-up: only send update notes that couldn't be sent before,
+        # and see whether a manager asked for an update check now
+        rc = report()
+        update_now()
+        return rc
 
     ok, message, changed, answered = check_in()
     log(("manager: " if ok else "manager check-in skipped: ") + message)
     if not TEST:
+        device_id = DEVICE["id"] or my_device_id()   # kept when the manager couldn't be reached
         try:
             with open(STATUS_FILE, "w") as f:
-                json.dump({"ok": ok, "answered": answered, "message": message, "time": int(time.time())}, f)
+                json.dump({"ok": ok, "answered": answered, "message": message, "time": int(time.time()),
+                           "device_id": device_id}, f)
         except OSError:
             pass
     rc = run("/usr/local/sbin/kiosk-config", "apply", "--fetch")
