@@ -83,6 +83,14 @@ The counts are in `/etc/kiosk/usage.json`, copied to the stick every 2 hours whe
 shutdown, and go to the manager with each start-up check-in. A kiosk left on for days also sends them
 once a day. Switched off in the manager, the kiosk deletes its counts. Usage stats 2026_12_14 -Aria (Via Claude)
 
+**The clock.** Many office PCs keep their own clock in local time for Windows, so the kiosk used to
+start up to 6 hours behind and count sessions on the wrong hours. The kiosk now sets its clock from
+the internet (chrony) and, where an office network blocks that, from the Kiosk Manager's time at each
+check-in (when it is more than 2 minutes off). It changes only its own clock, never the PC's, so
+Windows keeps its time. Nothing is counted until the clock has been checked (or after 15 minutes
+without the manager). Counts made before this fix are cleared (`usage.json` without `"v": 2`), on
+the kiosk and in the manager. Kiosk clock fix 2026_12_29 -Aria (Via Claude)
+
 ## Device settings
 
 Admin menu (Ctrl+Alt+Shift+A) > **Device settings**: pick the speakers and the
