@@ -15,7 +15,8 @@ apt-get update
 # --install-recommends: the run-from-stick build turns recommended packages off
 # by default, but Wi-Fi needs them (wpasupplicant, wireless-regdb)
 apt-get install -y --install-recommends cage chromium fonts-noto-core fontconfig python3 kbd git \
-    python3-gi gir1.2-gtk-3.0 network-manager wpasupplicant plymouth plymouth-themes unattended-upgrades
+    python3-gi gir1.2-gtk-3.0 network-manager wpasupplicant plymouth plymouth-themes unattended-upgrades \
+    chrony
 if [ "$LIVE" = 1 ]; then apt-get install -y live-boot curl grub-common; fi
 # Admin screen device settings: sound and microphone (ALSA tools), camera preview
 apt-get install -y alsa-utils gir1.2-gstreamer-1.0 gstreamer1.0-plugins-good gstreamer1.0-gtk3
@@ -42,6 +43,9 @@ echo "==> Installing browser policy and system config"
 install -D -m 644 "$REPO/policies/kiosk.json"          /etc/chromium/policies/managed/kiosk.json
 install -D -m 644 "$REPO/system/logind-kiosk.conf"     /etc/systemd/logind.conf.d/kiosk.conf
 install -D -m 644 "$REPO/system/sysctl-kiosk.conf"     /etc/sysctl.d/90-kiosk.conf
+# Internet time (chrony). Our config leaves the PC's hardware clock alone (no rtcsync).
+install -D -m 644 "$REPO/system/chrony-kiosk.conf"     /etc/chrony/chrony.conf
+systemctl enable chrony.service 2>/dev/null || true
 if [ "$LIVE" = 1 ]; then
     # The system itself runs from a USB stick: other sticks are blocked by
     # kiosk-live instead of switching off USB storage altogether.

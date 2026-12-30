@@ -47,6 +47,9 @@ import urllib.parse
 SETTINGS = "/etc/kiosk/settings"
 USAGE = "/etc/kiosk/usage.json"
 USAGE_DAYS = 31
+USAGE_VERSION = 2       # 2: counted with a checked clock (kiosk clock fix 2026_12_29)
+CLOCK_OK = "/run/kiosk-clock-ok"   # written by kiosk-checkin once the clock is known to be right
+CLOCK_WAIT = 900        # without a check-in, trust the clock anyway after 15 minutes
 BRIEF = 10              # input that stopped within 10 s is a brief touch, not a session
 STICK_SAVE = 2 * 3600   # keep the stats on the stick at most every 2 hours (and at shutdown)
 LENGTHS = (60, 300, 900, 1800)   # session length buckets: under 1 min, 1-5, 5-15, 15-30, over 30
@@ -237,7 +240,9 @@ def central(t, minute=False):
 def read_usage():
     try:
         with open(USAGE) as f:
-            days = json.load(f).get("days")
+            data = json.load(f)
+        # Numbers from before the clock fix (no "v") may be hours off: start again without them
+        days = data.get("days") if data.get("v") == USAGE_VERSION else {}
         return days if isinstance(days, dict) else {}
     except (OSError, ValueError, AttributeError):
         return {}
@@ -247,8 +252,12 @@ def write_usage(days):
     keep = dict(sorted(days.items())[-USAGE_DAYS:])
     tmp = USAGE + ".new"
     with open(tmp, "w") as f:
-        json.dump({"days": keep}, f, separators=(",", ":"))
+        json.dump({"v": USAGE_VERSION, "days": keep}, f, separators=(",", ":"))
     os.replace(tmp, USAGE)
+
+
+def clock_ok():
+    return os.path.exists(CLOCK_OK) or uptime() >= CLOCK_WAIT
 
 
 def update_day(date, change):
@@ -389,6 +398,11 @@ class Health:
         now = time.monotonic()
         if not force and self.last is not None and now - self.last < 60:
             return False
+        if not clock_ok():
+            # Until the clock has been checked, a reading could land on the wrong hour or day
+            self.last = now
+            self.carry = 0.0
+            return False
         self.carry += 60 if self.last is None else now - self.last
         self.last = now
         mins = int(self.carry // 60)
@@ -491,10 +505,13 @@ class Session:
         with self.lock:
             started, self.started = self.started, None
             last = self.last_input
-        if not (started and reason and "sessions" in self.stats):
+        if not (started and reason and "sessions" in self.stats) or not clock_ok():
             return
         try:
-            record_session(started[0], max(0.0, last - started[1]), reason)
+            # Start time worked out now, so a clock set right during the session still counts it
+            # on the right hour
+            begun = time.time() - (time.monotonic() - started[1])
+            record_session(begun, max(0.0, last - started[1]), reason)
             self.unsaved = True
         except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
             log("usage stats not recorded: %s" % e)

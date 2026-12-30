@@ -51,6 +51,7 @@ and nobody has touched it for a few minutes. Check for updates now 2026_12_18 -A
 
 The manager address can be changed in /etc/kiosk/manager (URL=...).
 """
+import email.utils
 import fcntl
 import hashlib
 import json
@@ -202,11 +203,46 @@ def drop_notes(sent):
         write(NOTES_FILE, "".join(l + "\n" for l in left[-MAX_NOTES:]))
 
 
+# --- The kiosk's clock. Kiosk clock fix 2026_12_29 -Aria (Via Claude) ---
+# Kiosks set their clock from the internet (chrony). Where an office network blocks that, the
+# manager's own time (server_time in its answer, or else its Date header) is used: if the clock
+# is more than CLOCK_SLACK seconds off, it is set to the manager's time. Only the system clock: the PC's own clock (RTC) is
+# never written, so Windows on the same PC keeps its time. CLOCK_OK tells kiosk-sessiond the clock
+# can be trusted for usage stats.
+CLOCK_SLACK = 120
+CLOCK_OK = "/run/kiosk-clock-ok"
+EARLIEST = 1767225600          # 2026-01-01 UTC: a manager time before this is not believed
+
+
+def check_clock(date_header, server_time=None):
+    if isinstance(server_time, int) and not isinstance(server_time, bool):
+        server = server_time
+    else:
+        try:
+            server = email.utils.parsedate_to_datetime(date_header).timestamp()
+        except (TypeError, ValueError, IndexError, OverflowError):
+            return
+    if not EARLIEST <= server < EARLIEST + 50 * 365 * 86400:    # not a believable time: ignore it
+        return
+    off = time.time() - server
+    if abs(off) > CLOCK_SLACK:
+        log("clock is %d minutes %s; setting it to the manager's time" % (abs(off) // 60, "ahead" if off > 0 else "behind"))
+        if run("date", "-u", "-s", "@%d" % server) != 0:
+            return
+    if not TEST:
+        try:
+            write(CLOCK_OK, "%d\n" % server)
+        except OSError:
+            pass
+
+
 def post(body):
     req = urllib.request.Request(manager_url(), data=json.dumps(body).encode(), method="POST",
                                  headers={"Content-Type": "application/json", "User-Agent": "kiosk-checkin"})
     with urllib.request.urlopen(req, timeout=30) as res:
-        return json.load(res)
+        reply = json.load(res)
+        check_clock(res.headers.get("Date"), reply.get("server_time") if isinstance(reply, dict) else None)
+        return reply
 
 
 def usage():
@@ -216,12 +252,13 @@ def usage():
         return None
     try:
         with open(USAGE_FILE) as f:
-            days = json.load(f).get("days")
+            data = json.load(f)
+        days = data.get("days") if data.get("v") == 2 else None    # older counts may be hours off
     except (OSError, ValueError, AttributeError):
         return None
     if not isinstance(days, dict) or not days:
         return None
-    return {"days": [dict(v, d=k) for k, v in sorted(days.items())[-31:] if isinstance(v, dict)]}
+    return {"v": 2, "days": [dict(v, d=k) for k, v in sorted(days.items())[-31:] if isinstance(v, dict)]}
 
 
 def usage_sent():

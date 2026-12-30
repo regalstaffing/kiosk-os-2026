@@ -4,6 +4,7 @@ manager (kiosk-config, kiosk-checkin), and what kiosk-checkin sends.
 Run: python3 -I tests/kiosk_usage_test.py
 Kiosk usage stats 2026_12_14 -Aria (Via Claude)"""
 import datetime as dt
+import email.utils
 import importlib.machinery
 import importlib.util
 import json
@@ -31,6 +32,8 @@ cfg = load("kiosk-config")
 ci = load("kiosk-checkin")
 
 sd.USAGE = os.path.join(R, "usage.json")
+sd.CLOCK_OK = os.path.join(R, "clock-ok")
+open(sd.CLOCK_OK, "w").close()      # the clock checks are tested at the end
 sd.SETTINGS = os.path.join(R, "settings")
 saves = []
 sd.save_to_stick = lambda: saves.append(1)
@@ -200,6 +203,39 @@ check("check-in sends them while any kind is on", ci.usage() is not None)
 sd.subprocess = type("FakeSubprocess", (), {"run": staticmethod(lambda *a, **k: type("R", (), {"returncode": 0})())})
 h.end("button")
 check("End session leaves the on-purpose note for kiosk-browser", os.path.exists(sd.BROWSER_ENDING))
+
+# --- The clock. Kiosk clock fix 2026_12_29 -Aria (Via Claude) ---
+# Numbers saved before the fix (no version mark) are dropped; current ones are kept
+with open(sd.USAGE, "w") as f:
+    json.dump({"days": {"2026-12-01": {"m": 600}}}, f)
+check("old numbers (recorded with a wrong clock) are cleared", sd.read_usage() == {})
+check("check-in doesn't send old numbers", ci.usage() is None or ci.usage() == {"days": []})
+sd.write_usage({"2026-12-02": {"m": 60}})
+check("new numbers are kept", sd.read_usage() == {"2026-12-02": {"m": 60}})
+# Until the clock is checked (and the PC has been up less than 15 minutes), nothing is counted
+os.remove(sd.CLOCK_OK)
+sd.uptime = lambda: 300.0
+check("clock not checked yet: not trusted", not sd.clock_ok())
+sd.uptime = lambda: 1000.0
+check("after 15 minutes without the manager: trusted", sd.clock_ok())
+open(sd.CLOCK_OK, "w").close()
+# kiosk-checkin sets the clock from the manager's Date header only when it is off and believable
+ran = []
+ci.run = lambda *cmd: ran.append(cmd) or 0
+ci.time.time = lambda: 1798000000.0                                     # 2026-12-23
+ci.check_clock(email.utils.formatdate(1798000000.0 + 6 * 3600, usegmt=True))   # kiosk clock 6 hours behind
+check("clock 6 hours off: set to the manager's time: %s" % ran, ran and ran[-1][:3] == ("date", "-u", "-s"))
+ran.clear()
+ci.check_clock(email.utils.formatdate(1798000030.0, usegmt=True))
+check("clock 30 seconds off: left alone", ran == [])
+for bad in (None, "", "yesterday", "Thu, 01 Jan 1970 00:00:00 GMT"):
+    ci.check_clock(bad)
+check("missing or unbelievable manager time: ignored", ran == [])
+ci.check_clock(None, 1798000000 - 3 * 3600)
+check("the manager's server_time is used first", ran and ran[-1][3] == "@%d" % (1798000000 - 3 * 3600))
+ran.clear()
+ci.check_clock(None, 5)
+check("an unbelievable server_time is ignored", ran == [])
 
 print("\n%s" % ("all passed" if not failed else "%d failed" % failed))
 sys.exit(1 if failed else 0)
